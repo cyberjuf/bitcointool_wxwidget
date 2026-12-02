@@ -1,0 +1,22 @@
+#ifndef MAINFRAME_H
+#define MAINFRAME_H
+#include "ecdsaobj.h"
+#include <wx/wx.h>
+
+class Mainframe : public wxFrame
+{
+public:
+  Mainframe(const wxString &title);
+
+private:
+  wxTextCtrl *lagacyAddr, *segwitAddr, *bech32Addr, *privkeyWIF, *privkeyBase58;
+  wxChoice *netchoice;
+  wxTextCtrl *brainTextCtl;
+  BTCtools mybtc;
+  void OnAbout(wxCommandEvent &event);
+  void OnGenButtonClicked(wxCommandEvent &evt);
+  void OnTextEdit(wxCommandEvent &evt);
+  void DisplayBitcoinData();
+  void OnSaveAs(wxCommandEvent &WXUNUSED(event));
+};
+#endif

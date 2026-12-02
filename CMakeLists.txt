@@ -1,28 +1,39 @@
-cmake_minimum_required(VERSION 3.5)  # CMake version check
-project(btcaddress VERSION 1.0)               # Create project "simple_example"
-set(CMAKE_CXX_STANDARD 14)            # Enable c++14 standard
-enable_testing()
-# Add main.cpp file of project root directory as source file
-file(GLOB_RECURSE SOURCE_FILES mainapp/src/*.cpp)
-file(GLOB_RECURSE LIB_SOURCE_FILES libecdsaobj/src/*.cpp)
+cmake_minimum_required(VERSION 3.10)
+project(btcaddress VERSION 1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
 find_package(OpenSSL REQUIRED)
-if(OPENSSL_FOUND)
-message(STATUS "OpenSSL Lib: ${OPENSSL_LIBRARIES}")
-endif()
-find_package(wxWidgets COMPONENTS core base REQUIRED)
-if(wxWidgets_FOUND)
-    message(STATUS "USEFILE: ${wxWidgets_USE_FILE}")
-    message(STATUS  "Include dir:${wxWidgets_INCLUDE_DIRS}")
-    include(${wxWidgets_USE_FILE})
-endif()
-# Add executable target with source files listed in SOURCE_FILES variable
-add_library(ecdsaobj STATIC ${LIB_SOURCE_FILES})
-add_executable(wxbtctools.run ${SOURCE_FILES} )#mainapp/res.rc)
+find_package(wxWidgets REQUIRED COMPONENTS core base)
+include(${wxWidgets_USE_FILE})
 
+add_library(ecdsaobj STATIC
+    libecdsaobj/src/applog.cpp
+    libecdsaobj/src/base58.cpp
+    libecdsaobj/src/base64.cpp
+    libecdsaobj/src/combination.cpp
+    libecdsaobj/src/ecdsaobj.cpp
+    libecdsaobj/src/hash.cpp
+    libecdsaobj/src/result.cpp
+    libecdsaobj/src/segwit_addr.cpp
+    libecdsaobj/src/utility.cpp
+)
+target_include_directories(ecdsaobj
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/libecdsaobj/include
+)
+target_link_libraries(ecdsaobj PUBLIC OpenSSL::Crypto)
 
-
-target_link_libraries(wxbtctools.run ecdsaobj ${wxWidgets_LIBRARIES} ${OPENSSL_LIBRARIES})
-target_include_directories(ecdsaobj PRIVATE libecdsaobj/include)
-target_include_directories (wxbtctools.run PRIVATE mainapp/include libecdsaobj/include ${wxWidgets_INCLUDE_DIRS})
-# add_test(NAME test1 WORKING_DIRECTORY "${CMAKE_CURRENT_LIST_DIR}" 
-#    COMMAND "${CMAKE_CURRENT_LIST_DIR}/build/Debug/wxbtctools.run" )#--privkey-bin privkey.bin)
+add_executable(wxbtctools.run
+    mainapp/src/main.cpp
+    mainapp/src/mainframe.cpp
+)
+target_include_directories(wxbtctools.run PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/mainapp/include
+)
+target_link_libraries(wxbtctools.run PRIVATE
+    ecdsaobj
+    ${wxWidgets_LIBRARIES}
+)

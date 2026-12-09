@@ -1,9 +1,12 @@
 #include "ecdsaobj.h"
 #include "segwit_addr.h"
 #include <cstdlib>
+#include <climits>
 #include <memory>
 #include <openssl/ec.h>
 #include <openssl/ossl_typ.h>
+#include <secp256k1.h>
+#include <secp256k1_recovery.h>
 #include <vector>
 #include <string.h>
 
@@ -38,41 +41,84 @@ int BTCtools::genRandomkey()
     }
 
     m_key_pair_obj = EC_KEY_new_by_curve_name(NID_secp256k1);
+    if (!m_key_pair_obj) return 0;
+    EC_KEY_set_conv_form(m_key_pair_obj, POINT_CONVERSION_COMPRESSED);
     return EC_KEY_generate_key(m_key_pair_obj);
 }
 
 int BTCtools::setKeyPair(unsigned char* _privatekey, size_t _size)
 {
+    if (!_privatekey || _size == 0 || _size > INT_MAX) return 0;
     BIGNUM* privkey = BN_bin2bn(_privatekey, _size, nullptr);
-    return setKeyPair(privkey);
+    if (!privkey) return 0;
+    const int result = setKeyPair(privkey);
+    BN_clear_free(privkey);
+    return result;
+}
+
+bool BTCtools::setKeyPairWIF(const std::string& wif)
+{
+    if (wif.empty()) return false;
+    unsigned char decoded[40] = {};
+    size_t decodedSize = 0;
+    if (Bitcoin_DecodeBase58Check(decoded, sizeof(decoded), &decodedSize,
+                                  wif.data(), wif.size()) != BITCOIN_SUCCESS)
+        return false;
+    if ((decodedSize != 33 && decodedSize != 34) ||
+        (decodedSize == 34 && decoded[33] != 0x01))
+        return false;
+
+    CNETWORK decodedNetwork;
+    switch (decoded[0])
+    {
+    case 0x80: decodedNetwork = CNETWORK::mainnet; break;
+    case 0xef: decodedNetwork = CNETWORK::testnet; break;
+    case 0x9e: decodedNetwork = CNETWORK::doge; break;
+    default: return false;
+    }
+
+    if (setKeyPair(decoded + 1, BITCOIN_PRIVATEKEY_SIZE) != 1) return false;
+    network = decodedNetwork;
+    EC_KEY_set_conv_form(m_key_pair_obj,
+        decodedSize == 34 ? POINT_CONVERSION_COMPRESSED : POINT_CONVERSION_UNCOMPRESSED);
+    return true;
 }
 
 int BTCtools::setKeyPair(BIGNUM* _privatekey)
 {
-    if (m_key_pair_obj != nullptr)
+    if (!_privatekey || BN_is_zero(_privatekey) || BN_is_negative(_privatekey)) return 0;
+    EC_KEY* newKey = EC_KEY_new_by_curve_name(NID_secp256k1);
+    BN_CTX* ctx = BN_CTX_new();
+    EC_POINT* pubKey = nullptr;
+    int result = 0;
+    if (newKey && ctx)
+    {
+        const EC_GROUP* group = EC_KEY_get0_group(newKey);
+        BIGNUM* order = BN_new();
+        pubKey = EC_POINT_new(group);
+        if (order && pubKey && EC_GROUP_get_order(group, order, ctx) == 1 &&
+            BN_cmp(_privatekey, order) < 0 &&
+            EC_POINT_mul(group, pubKey, _privatekey, nullptr, nullptr, ctx) == 1 &&
+            EC_KEY_set_private_key(newKey, _privatekey) == 1 &&
+            EC_KEY_set_public_key(newKey, pubKey) == 1)
+        {
+            EC_KEY_set_conv_form(newKey, POINT_CONVERSION_COMPRESSED);
+            result = EC_KEY_check_key(newKey);
+        }
+        BN_free(order);
+    }
+    EC_POINT_free(pubKey);
+    BN_CTX_free(ctx);
+    if (result == 1)
     {
         EC_KEY_free(m_key_pair_obj);
-        m_key_pair_obj = nullptr;
+        m_key_pair_obj = newKey;
     }
-
-    m_key_pair_obj = EC_KEY_new_by_curve_name(NID_secp256k1);
-    if (!m_key_pair_obj)
+    else
     {
-        applog(APPLOG_ERROR, __func__, "EC_KEY_new_by_curve_name failed: %s",
-               "ERROR!!!");
-        return BITCOIN_ERROR_LIBRARY_FAILURE; // BITCOIN_ERROR_INVALID_FORMAT
+        EC_KEY_free(newKey);
     }
-
-    EC_GROUP* secp256k1_group = EC_GROUP_new_by_curve_name(NID_secp256k1);
-    EC_POINT* pub_key = EC_POINT_new(secp256k1_group);
-    BN_CTX* ctx = BN_CTX_new();
-    EC_POINT_mul(secp256k1_group, pub_key, _privatekey, NULL, NULL, ctx);
-    EC_KEY_set_private_key(m_key_pair_obj, _privatekey);
-    EC_KEY_set_public_key(m_key_pair_obj, pub_key);
-    BN_CTX_free(ctx);
-    EC_POINT_free(pub_key);
-    EC_GROUP_free(secp256k1_group);
-    return EC_KEY_check_key(m_key_pair_obj);
+    return result;
 }
 
 BIGNUM* BTCtools::getPrivateKey() const
@@ -97,8 +143,12 @@ std::string BTCtools::getPrivateKeyHex() const
 
 std::string BTCtools::getPrivateKeyBase58Check() const
 {
-    unsigned char rawPrivatekey[BITCOIN_PRIVATEKEY_SIZE];
-    BN_bn2bin(getPrivateKey(), rawPrivatekey);
+    unsigned char rawPrivatekey[BITCOIN_PRIVATEKEY_SIZE] = {};
+    const BIGNUM* privateKey = getPrivateKey();
+    if (!privateKey ||
+        BN_bn2binpad(privateKey, rawPrivatekey, sizeof(rawPrivatekey)) !=
+            static_cast<int>(sizeof(rawPrivatekey)))
+        return {};
     return encodeBase58check(rawPrivatekey,
                              BITCOIN_PRIVATEKEY_SIZE);
 }
@@ -106,36 +156,41 @@ std::string BTCtools::getPrivateKeyBase58Check() const
 std::unique_ptr<unsigned char[]> BTCtools::getPrivateKeyWIF_bin() const
 {
     auto WIF_privatekey = std::make_unique<unsigned char[]>(BITCOIN_PRIVATEKEY_WIF_SIZE);
-    unsigned char rawPrivatekey[BITCOIN_PRIVATEKEY_SIZE];
-    unsigned char prefix, postfix;
+    unsigned char rawPrivatekey[BITCOIN_PRIVATEKEY_SIZE] = {};
+    unsigned char prefix;
     memset(WIF_privatekey.get(), 0, BITCOIN_PRIVATEKEY_WIF_SIZE);
-    BN_bn2bin(getPrivateKey(), rawPrivatekey);
+    const BIGNUM* privateKey = getPrivateKey();
+    if (!privateKey ||
+        BN_bn2binpad(privateKey, rawPrivatekey, sizeof(rawPrivatekey)) !=
+            static_cast<int>(sizeof(rawPrivatekey)))
+        return {};
     switch (network)
     {
     case CNETWORK::mainnet:
         prefix = 0x80;
-        postfix = 0x01;
         break;
     case CNETWORK::testnet:
         prefix = 0xef;
-        postfix = 0x01;
         break;
     case CNETWORK::doge:
         prefix = 0x9e;
-        postfix = 0x01;
         break;
     }
 
     memcpy(WIF_privatekey.get(), &prefix, 1);
     memcpy(WIF_privatekey.get() + 1, rawPrivatekey, BITCOIN_PRIVATEKEY_SIZE);
-    memcpy(WIF_privatekey.get() + BITCOIN_PRIVATEKEY_SIZE + 1, &postfix, 1);
+    if (EC_KEY_get_conv_form(m_key_pair_obj) == POINT_CONVERSION_COMPRESSED)
+        WIF_privatekey[BITCOIN_PRIVATEKEY_SIZE + 1] = 0x01;
     return WIF_privatekey;
 }
 
 std::string BTCtools::getPrivateKeyWIF_str() const
 {
-    return encodeBase58check(getPrivateKeyWIF_bin().get(),
-                             BITCOIN_PRIVATEKEY_WIF_SIZE);
+    const auto wif = getPrivateKeyWIF_bin();
+    if (!wif) return {};
+    const size_t length = BITCOIN_PRIVATEKEY_SIZE + 1 +
+        (EC_KEY_get_conv_form(m_key_pair_obj) == POINT_CONVERSION_COMPRESSED ? 1 : 0);
+    return encodeBase58check(wif.get(), length);
 }
 
 const EC_POINT* BTCtools::getPublicKey() const
@@ -304,53 +359,134 @@ std::string BTCtools::getBech32Address() const
     return std::string(outputbuffer);
 }
 
-sigdata Signdata(const unsigned char* dgst, int dgstlen, EC_KEY* eckey)
+static void appendCompactSize(std::string& output, uint64_t value)
 {
-    unsigned char* buffer, *pp;
-    int buf_len;
-    buf_len = ECDSA_size(eckey);
-    buffer = (unsigned char*) OPENSSL_malloc(buf_len);
-    pp = buffer;
-    BitcoinSHA256 dgsthash;
-    Bitcoin_DoubleSHA256(&dgsthash, dgst, dgstlen);
-    if (!ECDSA_sign(0, dgsthash.data, SHA256_DIGEST_LENGTH, pp,
-                    (unsigned int*) & buf_len, eckey))
+    if (value < 253)
     {
-        /* error */
+        output.push_back(static_cast<char>(value));
     }
-
-    return {buffer, buf_len};
+    else if (value <= 0xffff)
+    {
+        output.push_back(static_cast<char>(253));
+        output.push_back(static_cast<char>(value));
+        output.push_back(static_cast<char>(value >> 8));
+    }
+    else if (value <= 0xffffffffULL)
+    {
+        output.push_back(static_cast<char>(254));
+        for (int i = 0; i < 4; ++i) output.push_back(static_cast<char>(value >> (8 * i)));
+    }
+    else
+    {
+        output.push_back(static_cast<char>(255));
+        for (int i = 0; i < 8; ++i) output.push_back(static_cast<char>(value >> (8 * i)));
+    }
 }
 
 std::string prepareSignMsg(const char* msg)
 {
-    std::string bitcoinmsg("Bitcoin Signed Message:\n");
-    unsigned char prefix = 0x18;
-    size_t msg_len = strlen(msg);
-    size_t total_len = bitcoinmsg.length() + 2 + msg_len;
-    std::unique_ptr<char[]> result_buf(new char[total_len]);
-    memset(result_buf.get(), 0, total_len);
-    
-    result_buf[0] = prefix;
-    memcpy(result_buf.get() + 1, bitcoinmsg.c_str(), bitcoinmsg.length());
-    unsigned char msgchar = (unsigned char)msg_len;
-    result_buf[1 + bitcoinmsg.length()] = msgchar;
-    memcpy(result_buf.get() + 2 + bitcoinmsg.length(), msg, msg_len);
-    
-    return std::string(result_buf.get(), total_len);
+    if (!msg) return {};
+    const std::string prefix("Bitcoin Signed Message:\n");
+    const std::string message(msg);
+    std::string serialized;
+    appendCompactSize(serialized, prefix.size());
+    serialized += prefix;
+    appendCompactSize(serialized, message.size());
+    serialized += message;
+    return serialized;
+}
+
+static bool makeCompactSignature(const unsigned char* hash, EC_KEY* key,
+                                 unsigned char output[65])
+{
+    if (!key || !hash) return false;
+    const BIGNUM* privateKey = EC_KEY_get0_private_key(key);
+    if (!privateKey) return false;
+
+    unsigned char secret[32] = {};
+    if (BN_bn2binpad(privateKey, secret, sizeof(secret)) != sizeof(secret))
+    {
+        OPENSSL_cleanse(secret, sizeof(secret));
+        return false;
+    }
+
+    secp256k1_context* context = secp256k1_context_create(SECP256K1_CONTEXT_SIGN);
+    secp256k1_ecdsa_recoverable_signature signature;
+    secp256k1_ecdsa_recoverable_signature parsedSignature;
+    secp256k1_pubkey recoveredPublicKey;
+    secp256k1_pubkey expectedPublicKey;
+    unsigned char compact[64];
+    unsigned char recoveredSerialized[33];
+    unsigned char expectedSerialized[33];
+    unsigned char extraEntropy[32] = {};
+    size_t recoveredLength = sizeof(recoveredSerialized);
+    size_t expectedLength = sizeof(expectedSerialized);
+    int recoveryId = 0;
+    bool success = context &&
+        secp256k1_ec_seckey_verify(context, secret) &&
+        secp256k1_ecdsa_sign_recoverable(context, &signature, hash, secret,
+                                         nullptr, nullptr) &&
+        secp256k1_ecdsa_recoverable_signature_serialize_compact(
+            context, compact, &recoveryId, &signature);
+    // Electrum uses libsecp256k1's RFC6979 nonce and grinds until r is below
+    // 2^255. Match its little-endian extra-entropy counter so the resulting
+    // compact signature is deterministic and byte-for-byte compatible.
+    unsigned int counter = 0;
+    while (success && (compact[0] & 0x80))
+    {
+        ++counter;
+        memset(extraEntropy, 0, sizeof(extraEntropy));
+        for (size_t i = 0; i < sizeof(counter); ++i)
+            extraEntropy[i] = static_cast<unsigned char>(counter >> (8 * i));
+        success = secp256k1_ecdsa_sign_recoverable(
+                      context, &signature, hash, secret, nullptr, extraEntropy) &&
+                  secp256k1_ecdsa_recoverable_signature_serialize_compact(
+                      context, compact, &recoveryId, &signature);
+    }
+    if (success)
+    {
+        success = secp256k1_ecdsa_recoverable_signature_parse_compact(
+                      context, &parsedSignature, compact, recoveryId) &&
+                  secp256k1_ecdsa_recover(context, &recoveredPublicKey,
+                                          &parsedSignature, hash) &&
+                  secp256k1_ec_pubkey_create(context, &expectedPublicKey, secret) &&
+                  secp256k1_ec_pubkey_serialize(context, recoveredSerialized,
+                                                &recoveredLength,
+                                                &recoveredPublicKey,
+                                                SECP256K1_EC_COMPRESSED) &&
+                  secp256k1_ec_pubkey_serialize(context, expectedSerialized,
+                                                &expectedLength,
+                                                &expectedPublicKey,
+                                                SECP256K1_EC_COMPRESSED) &&
+                  recoveredLength == expectedLength &&
+                  memcmp(recoveredSerialized, expectedSerialized,
+                         expectedLength) == 0;
+    }
+    if (success)
+    {
+        const bool compressed =
+            EC_KEY_get_conv_form(key) == POINT_CONVERSION_COMPRESSED;
+        output[0] = static_cast<unsigned char>(27 + recoveryId + (compressed ? 4 : 0));
+        memcpy(output + 1, compact, sizeof(compact));
+    }
+    OPENSSL_cleanse(secret, sizeof(secret));
+    OPENSSL_cleanse(extraEntropy, sizeof(extraEntropy));
+    if (context) secp256k1_context_destroy(context);
+    return success;
 }
 
 std::string BTCtools::SignMessage(const std::string msg) const
 {
-    std::string msg_prepare = prepareSignMsg(msg.c_str());
-    BitcoinSHA256 hash_msg;
-    Bitcoin_DoubleSHA256(&hash_msg, msg_prepare.c_str(), msg_prepare.length());
-    sigdata signed_msg = Signdata((const unsigned char*) hash_msg.data,
-                                  BITCOIN_SHA256_SIZE, m_key_pair_obj);
-    size_t out_len = 0;
-    char* b64_str = base64_encode(signed_msg.sigbin, signed_msg.sig_len, &out_len);
-    std::string result(b64_str, out_len);
-    free(b64_str);
-    OPENSSL_free(signed_msg.sigbin);
+    if (!m_key_pair_obj) return {};
+    const std::string serialized = prepareSignMsg(msg.c_str());
+    BitcoinSHA256 hash;
+    Bitcoin_DoubleSHA256(&hash, serialized.data(), serialized.size());
+    unsigned char compact[65];
+    if (!makeCompactSignature(hash.data, m_key_pair_obj, compact)) return {};
+    size_t encodedLength = 0;
+    char* encoded = base64_encode(compact, sizeof(compact), &encodedLength);
+    if (!encoded) return {};
+    std::string result(encoded, encodedLength);
+    free(encoded);
     return result;
 }

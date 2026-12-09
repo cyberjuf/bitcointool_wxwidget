@@ -11,11 +11,13 @@ public:
 private:
   wxTextCtrl *lagacyAddr, *segwitAddr, *bech32Addr, *privkeyWIF, *privkeyBase58;
   wxChoice *netchoice;
-  wxTextCtrl *brainTextCtl;
+  wxTextCtrl *brainTextCtl, *signMessageCtl, *signatureOutputCtl;
   BTCtools mybtc;
   void OnAbout(wxCommandEvent &event);
   void OnGenButtonClicked(wxCommandEvent &evt);
   void OnTextEdit(wxCommandEvent &evt);
+  void OnSignMessage(wxCommandEvent &evt);
+  void OnLoadWIF(wxCommandEvent &evt);
   void DisplayBitcoinData();
   void OnSaveAs(wxCommandEvent &WXUNUSED(event));
 };

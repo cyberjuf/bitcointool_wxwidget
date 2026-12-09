@@ -8,6 +8,11 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 find_package(OpenSSL REQUIRED)
 find_package(wxWidgets REQUIRED COMPONENTS core base)
 include(${wxWidgets_USE_FILE})
+find_path(SECP256K1_INCLUDE_DIR NAMES secp256k1.h)
+find_library(SECP256K1_LIBRARY NAMES secp256k1)
+if(NOT SECP256K1_INCLUDE_DIR OR NOT SECP256K1_LIBRARY)
+    message(FATAL_ERROR "libsecp256k1 headers and library are required for Bitcoin message signing")
+endif()
 
 add_library(ecdsaobj STATIC
     libecdsaobj/src/applog.cpp
@@ -23,8 +28,10 @@ add_library(ecdsaobj STATIC
 target_include_directories(ecdsaobj
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/libecdsaobj/include
+    PRIVATE
+        ${SECP256K1_INCLUDE_DIR}
 )
-target_link_libraries(ecdsaobj PUBLIC OpenSSL::Crypto)
+target_link_libraries(ecdsaobj PUBLIC OpenSSL::Crypto ${SECP256K1_LIBRARY})
 
 add_executable(wxbtctools.run
     mainapp/src/main.cpp

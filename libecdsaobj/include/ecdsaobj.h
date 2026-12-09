@@ -41,13 +41,6 @@ struct privatekeyST
   std::string WIFbase58;
 };
 
-struct sigdata
-{
-  unsigned char *sigbin;
-  int sig_len;
-};
-
-sigdata Signdata(const unsigned char *dgst, int dgstlen, EC_KEY *eckey);
 std::string prepareSignMsg(const char *msg);
 
 class BTCtools
@@ -77,6 +70,7 @@ public:
    */
   int setKeyPair(unsigned char *_privatekey, size_t _size);
   int setKeyPair(BIGNUM *_privatekey);
+  bool setKeyPairWIF(const std::string &wif);
   /** Return Current Private key of object.
    *  \return BIGNUM of private key or null.
    */

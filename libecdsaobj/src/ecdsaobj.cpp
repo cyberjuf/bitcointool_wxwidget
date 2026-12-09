@@ -4,7 +4,8 @@
 #include <memory>
 #include <openssl/ec.h>
 #include <openssl/ossl_typ.h>
-#include <string>
+#include <vector>
+#include <string.h>
 
 std::string encodeBase58check(void* data, size_t _datasize)
 {
@@ -86,8 +87,12 @@ BIGNUM* BTCtools::getPrivateKey() const
 
 std::string BTCtools::getPrivateKeyHex() const
 {
-    char* PrivatekeyHex = BN_bn2hex(getPrivateKey());
-    return std::string(PrivatekeyHex);
+    BIGNUM* priv = getPrivateKey();
+    if (!priv) return "";
+    char* PrivatekeyHex = BN_bn2hex(priv);
+    std::string result(PrivatekeyHex);
+    OPENSSL_free(PrivatekeyHex);
+    return result;
 }
 
 std::string BTCtools::getPrivateKeyBase58Check() const
@@ -98,13 +103,12 @@ std::string BTCtools::getPrivateKeyBase58Check() const
                              BITCOIN_PRIVATEKEY_SIZE);
 }
 
-std::unique_ptr<unsigned char> BTCtools::getPrivateKeyWIF_bin() const
+std::unique_ptr<unsigned char[]> BTCtools::getPrivateKeyWIF_bin() const
 {
-    unsigned char* WIF_privatekey =
-        (unsigned char*) malloc(BITCOIN_PRIVATEKEY_WIF_SIZE),
-        rawPrivatekey[BITCOIN_PRIVATEKEY_SIZE];
+    auto WIF_privatekey = std::make_unique<unsigned char[]>(BITCOIN_PRIVATEKEY_WIF_SIZE);
+    unsigned char rawPrivatekey[BITCOIN_PRIVATEKEY_SIZE];
     unsigned char prefix, postfix;
-    memset(WIF_privatekey, 0, BITCOIN_PRIVATEKEY_WIF_SIZE);
+    memset(WIF_privatekey.get(), 0, BITCOIN_PRIVATEKEY_WIF_SIZE);
     BN_bn2bin(getPrivateKey(), rawPrivatekey);
     switch (network)
     {
@@ -122,10 +126,10 @@ std::unique_ptr<unsigned char> BTCtools::getPrivateKeyWIF_bin() const
         break;
     }
 
-    memcpy(WIF_privatekey, &prefix, 1);
-    memcpy(WIF_privatekey + 1, rawPrivatekey, BITCOIN_PRIVATEKEY_SIZE);
-    memcpy(WIF_privatekey + BITCOIN_PRIVATEKEY_SIZE + 1, &postfix, 1);
-    return std::unique_ptr<unsigned char>(WIF_privatekey);
+    memcpy(WIF_privatekey.get(), &prefix, 1);
+    memcpy(WIF_privatekey.get() + 1, rawPrivatekey, BITCOIN_PRIVATEKEY_SIZE);
+    memcpy(WIF_privatekey.get() + BITCOIN_PRIVATEKEY_SIZE + 1, &postfix, 1);
+    return WIF_privatekey;
 }
 
 std::string BTCtools::getPrivateKeyWIF_str() const
@@ -147,16 +151,18 @@ const EC_POINT* BTCtools::getPublicKey() const
 std::string BTCtools::getPublicKeyHex(point_conversion_form_t _pform) const
 {
     const EC_GROUP* secp256k1_group = EC_GROUP_new_by_curve_name(NID_secp256k1);
-    char* result =
+    char* result_hex =
         EC_POINT_point2hex(secp256k1_group, getPublicKey(), _pform, nullptr);
+    std::string result(result_hex);
+    OPENSSL_free(result_hex);
     EC_GROUP_free((EC_GROUP*) secp256k1_group);
-    return std::string(result);
+    return result;
 }
 
 std::string
 BTCtools::getPublicKeyBase58Check(point_conversion_form_t _pform) const
 {
-    unsigned char* pbuf;
+    unsigned char* pbuf = nullptr;
     unsigned char postfix = 0x01;
     unsigned char WIF_publickey[BITCOIN_PRIVATEKEY_WIF_SIZE];
     memset(WIF_publickey, 0, BITCOIN_PRIVATEKEY_WIF_SIZE);
@@ -164,61 +170,58 @@ BTCtools::getPublicKeyBase58Check(point_conversion_form_t _pform) const
     size_t sbuf = EC_POINT_point2buf(secp256k1_group, getPublicKey(), _pform,
                                      &pbuf, nullptr);
     EC_GROUP_free((EC_GROUP*) secp256k1_group);
-    memcpy(WIF_publickey, pbuf, sbuf);
-    memcpy(WIF_publickey + sbuf, &postfix, 1);
-    free(pbuf);
+    if (pbuf) {
+        memcpy(WIF_publickey, pbuf, sbuf > BITCOIN_PRIVATEKEY_WIF_SIZE - 1 ? BITCOIN_PRIVATEKEY_WIF_SIZE - 1 : sbuf);
+        OPENSSL_free(pbuf);
+    }
+    memcpy(WIF_publickey + BITCOIN_PRIVATEKEY_WIF_SIZE - 1, &postfix, 1);
     return encodeBase58check(WIF_publickey, BITCOIN_PRIVATEKEY_WIF_SIZE);
 }
 
-std::unique_ptr<unsigned char>
+std::unique_ptr<unsigned char[]>
 BTCtools::getPublicKeyRaw(point_conversion_form_t _pform) const
 {
     EC_GROUP* secp256k1_group = EC_GROUP_new_by_curve_name(NID_secp256k1);
 
-    unsigned char* result;
-    EC_POINT_point2buf(secp256k1_group, getPublicKey(), _pform, &result, nullptr);
+    unsigned char* result = nullptr;
+    size_t len = EC_POINT_point2buf(secp256k1_group, getPublicKey(), _pform, &result, nullptr);
     EC_GROUP_free(secp256k1_group);
-    std::unique_ptr<unsigned char> pubkey_raw(result);
+    
+    std::unique_ptr<unsigned char[]> pubkey_raw(new unsigned char[len]);
+    if (result) {
+        memcpy(pubkey_raw.get(), result, len);
+        OPENSSL_free(result);
+    }
     return pubkey_raw;
 }
 
-std::unique_ptr<char>
+std::unique_ptr<unsigned char[]>
 BTCtools::makeRawLagacyAddress(point_conversion_form_t _pform) const
 {
-    EC_GROUP* secp256k1_group = nullptr;
-    std::unique_ptr<unsigned char> pubkey_raw(getPublicKeyRaw(_pform));
+    std::unique_ptr<unsigned char[]> pubkey_raw = getPublicKeyRaw(_pform);
 
     BitcoinRIPEMD160 pubkeyhashripemd160 = sha256ripemd160encode(
         pubkey_raw.get(), BITCOIN_PUBLICKEY_COMMPRESSED_SIZE);
-    std::unique_ptr<char> btcAddress((char*) malloc(BITCOIN_ADDRESS_SIZE));
+    auto btcAddress = std::make_unique<unsigned char[]>(BITCOIN_ADDRESS_SIZE);
     char prefix;
     switch (network)
     {
     case CNETWORK::mainnet:
         prefix = 0;
-        memcpy(btcAddress.get(), &prefix, 1);
-        memcpy(btcAddress.get() + 1, pubkeyhashripemd160.data,
-               BITCOIN_RIPEMD160_SIZE);
         break;
     case CNETWORK::testnet:
         prefix = 0x6f;
-        memcpy(btcAddress.get(), &prefix, 1);
-        memcpy(btcAddress.get() + 1, pubkeyhashripemd160.data,
-               BITCOIN_RIPEMD160_SIZE);
         break;
     case CNETWORK::doge:
         prefix = 0x1e;
-        memcpy(btcAddress.get(), &prefix, 1);
-        memcpy(btcAddress.get() + 1, pubkeyhashripemd160.data,
-               BITCOIN_RIPEMD160_SIZE);
         break;
     default:
         prefix = 0;
-        memcpy(btcAddress.get(), &prefix, 1);
-        memcpy(btcAddress.get() + 1, pubkeyhashripemd160.data,
-               BITCOIN_RIPEMD160_SIZE);
         break;
     }
+    memcpy(btcAddress.get(), &prefix, 1);
+    memcpy(btcAddress.get() + 1, pubkeyhashripemd160.data,
+           BITCOIN_RIPEMD160_SIZE);
 
     return btcAddress;
 }
@@ -239,52 +242,41 @@ std::string BTCtools::getSegwitAddress() const
         return std::string("");
     }
 
-    char* result, *prefixRipemd160;
-    prefixRipemd160 = (char*) malloc(BITCOIN_RIPEMD160_SIZE + 2);
-    memset(prefixRipemd160, 0, BITCOIN_RIPEMD160_SIZE + 2);
+    std::vector<unsigned char> prefixRipemd160(BITCOIN_RIPEMD160_SIZE + 2, 0);
 
-    std::unique_ptr<unsigned char> pubkey_raw(getPublicKeyRaw(POINT_CONVERSION_COMPRESSED));
+    std::unique_ptr<unsigned char[]> pubkey_raw = getPublicKeyRaw(POINT_CONVERSION_COMPRESSED);
 
     BitcoinRIPEMD160 pubkeyhashripemd160 = sha256ripemd160encode(
         pubkey_raw.get(), BITCOIN_PUBLICKEY_COMMPRESSED_SIZE);
 
     unsigned char prefix = 0x14;
-    memcpy(prefixRipemd160 + 1, &prefix, 1);
-    memcpy(prefixRipemd160 + 2, pubkeyhashripemd160.data, BITCOIN_RIPEMD160_SIZE);
+    prefixRipemd160[1] = prefix;
+    memcpy(prefixRipemd160.data() + 2, pubkeyhashripemd160.data, BITCOIN_RIPEMD160_SIZE);
 
     BitcoinRIPEMD160 pubkeyhashripemd160_2 =
-        sha256ripemd160encode(prefixRipemd160, BITCOIN_RIPEMD160_SIZE + 2);
-    free(prefixRipemd160);
-    result = (char*) malloc(BITCOIN_ADDRESS_SIZE);
+        sha256ripemd160encode(prefixRipemd160.data(), prefixRipemd160.size());
+
+    unsigned char result[BITCOIN_ADDRESS_SIZE];
     memset(result, 0, BITCOIN_ADDRESS_SIZE);
     switch (network)
     {
     case CNETWORK::mainnet:
         prefix = 0x05;
-        memcpy(result, &prefix, 1);
-        memcpy(result + 1, pubkeyhashripemd160_2.data, BITCOIN_RIPEMD160_SIZE);
         break;
     case CNETWORK::testnet:
         prefix = 0xc4;
-        memcpy(result, &prefix, 1);
-        memcpy(result + 1, pubkeyhashripemd160_2.data, BITCOIN_RIPEMD160_SIZE);
         break;
     case CNETWORK::doge:
         prefix = 0x16;
-        memcpy(result, &prefix, 1);
-        memcpy(result + 1, pubkeyhashripemd160_2.data, BITCOIN_RIPEMD160_SIZE);
         break;
     default:
         prefix = 0x05;
-        memcpy(result, &prefix, 1);
-        memcpy(result + 1, pubkeyhashripemd160_2.data, BITCOIN_RIPEMD160_SIZE);
         break;
     }
+    result[0] = prefix;
+    memcpy(result + 1, pubkeyhashripemd160_2.data, BITCOIN_RIPEMD160_SIZE);
 
-    std::string resutstr =
-        encodeBase58check((void*) result, BITCOIN_ADDRESS_SIZE);
-    free(result);
-    return resutstr;
+    return encodeBase58check((void*) result, BITCOIN_ADDRESS_SIZE);
 }
 
 std::string BTCtools::getBech32Address() const
@@ -334,15 +326,18 @@ std::string prepareSignMsg(const char* msg)
 {
     std::string bitcoinmsg("Bitcoin Signed Message:\n");
     unsigned char prefix = 0x18;
-    char* result = (char*) malloc(bitcoinmsg.length() + 2 + strlen(msg));
-    memset(result, 0, bitcoinmsg.length() + 2 + strlen(msg));
-    memcpy(result, &prefix, 1);
-
-    memcpy(result + 1, bitcoinmsg.c_str(), bitcoinmsg.length());
-    unsigned char msgchar = strlen(msg);
-    memcpy(result + 1 + bitcoinmsg.length(), &msgchar, 1);
-    memcpy(result + 2 + bitcoinmsg.length(), msg, strlen(msg));
-    return std::string(result);
+    size_t msg_len = strlen(msg);
+    size_t total_len = bitcoinmsg.length() + 2 + msg_len;
+    std::unique_ptr<char[]> result_buf(new char[total_len]);
+    memset(result_buf.get(), 0, total_len);
+    
+    result_buf[0] = prefix;
+    memcpy(result_buf.get() + 1, bitcoinmsg.c_str(), bitcoinmsg.length());
+    unsigned char msgchar = (unsigned char)msg_len;
+    result_buf[1 + bitcoinmsg.length()] = msgchar;
+    memcpy(result_buf.get() + 2 + bitcoinmsg.length(), msg, msg_len);
+    
+    return std::string(result_buf.get(), total_len);
 }
 
 std::string BTCtools::SignMessage(const std::string msg) const
@@ -352,6 +347,10 @@ std::string BTCtools::SignMessage(const std::string msg) const
     Bitcoin_DoubleSHA256(&hash_msg, msg_prepare.c_str(), msg_prepare.length());
     sigdata signed_msg = Signdata((const unsigned char*) hash_msg.data,
                                   BITCOIN_SHA256_SIZE, m_key_pair_obj);
-    return base64_encode(signed_msg.sigbin, signed_msg.sig_len,
-                         (size_t*) & signed_msg.sig_len);
+    size_t out_len = 0;
+    char* b64_str = base64_encode(signed_msg.sigbin, signed_msg.sig_len, &out_len);
+    std::string result(b64_str, out_len);
+    free(b64_str);
+    OPENSSL_free(signed_msg.sigbin);
+    return result;
 }

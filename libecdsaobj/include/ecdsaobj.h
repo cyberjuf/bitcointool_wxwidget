@@ -56,7 +56,7 @@ private:
   EC_KEY *m_key_pair_obj = nullptr;
 
 protected:
-  std::unique_ptr<char>
+  std::unique_ptr<unsigned char[]>
   makeRawLagacyAddress(point_conversion_form_t _pform) const;
 
 public:
@@ -87,11 +87,11 @@ public:
   const EC_POINT *getPublicKey() const;
   std::string getPrivateKeyHex() const;
   std::string getPrivateKeyWIF_str() const;
-  std::unique_ptr<unsigned char> getPrivateKeyWIF_bin() const;
+  std::unique_ptr<unsigned char[]> getPrivateKeyWIF_bin() const;
   std::string getPrivateKeyBase58Check() const;
   std::string getPublicKeyHex(point_conversion_form_t _pform) const;
   std::string getPublicKeyBase58Check(point_conversion_form_t _pform) const;
-  std::unique_ptr<unsigned char>
+  std::unique_ptr<unsigned char[]>
   getPublicKeyRaw(point_conversion_form_t _pform) const;
   std::string getLagacyAddress(
       point_conversion_form_t _pform = POINT_CONVERSION_COMPRESSED) const;

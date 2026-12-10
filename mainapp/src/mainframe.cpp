@@ -8,8 +8,21 @@
 enum
 {
     Menu_Help_About = wxID_ABOUT,
-    Menu_SaveAs = wxID_SAVEAS
+    Gen_Button = wxID_HIGHEST + 1,
+    Save_Button,
+    Load_WIF_Button,
+    Sign_Message_Button,
+    Brain_Wallet_Text
 };
+
+wxBEGIN_EVENT_TABLE(Mainframe, wxFrame)
+    EVT_MENU(Menu_Help_About, Mainframe::OnAbout)
+    EVT_BUTTON(Gen_Button, Mainframe::OnGenButtonClicked)
+    EVT_BUTTON(Save_Button, Mainframe::OnSaveAs)
+    EVT_BUTTON(Load_WIF_Button, Mainframe::OnLoadWIF)
+    EVT_BUTTON(Sign_Message_Button, Mainframe::OnSignMessage)
+    EVT_TEXT(Brain_Wallet_Text, Mainframe::OnTextEdit)
+wxEND_EVENT_TABLE()
 
 Mainframe::Mainframe(const wxString& title)
 : wxFrame(nullptr, wxID_ANY, title, wxDefaultPosition, wxDefaultSize,
@@ -23,15 +36,12 @@ Mainframe::Mainframe(const wxString& title)
     wxMenuBar* menuBar = new wxMenuBar(wxMB_DOCKABLE);
     menuBar->Append(helpMenu, "&Help");
     SetMenuBar(menuBar);
-    Bind(wxEVT_MENU, &Mainframe::OnAbout, this, Menu_Help_About);
     wxPanel* panel = new wxPanel(this);
-    wxButton* genButton = new wxButton(panel, wxID_ANY, "Gen New Address",
-                                       wxPoint(500, 240), wxSize(290, 50));
-    wxButton* SaveButton = new wxButton(panel, wxID_ANY, "Save File",
-                                        wxPoint(200, 240), wxSize(290, 50));
+    new wxButton(panel, Gen_Button, "Gen New Address",
+                 wxPoint(500, 240), wxSize(290, 50));
+    new wxButton(panel, Save_Button, "Save File",
+                 wxPoint(200, 240), wxSize(290, 50));
 
-    genButton->Bind(wxEVT_BUTTON, &Mainframe::OnGenButtonClicked, this);
-    SaveButton->Bind(wxEVT_BUTTON, &Mainframe::OnSaveAs, this);
     wxArrayString choices;
     choices.Add("Main Network (Bitcoin)");
     choices.Add("Test Network (Bitcoin)");
@@ -55,22 +65,19 @@ Mainframe::Mainframe(const wxString& title)
     new wxStaticText(panel, wxID_ANY, "WIF Privatekey ", wxPoint(10, 190), wxSize(150, 35));
     privkeyWIF = new wxTextCtrl(panel, wxID_ANY, "", wxPoint(160, 190),
                                 wxSize(500, 35));
-    wxButton* loadWifButton = new wxButton(panel, wxID_ANY, "Use WIF",
-                                           wxPoint(670, 190), wxSize(120, 35));
-    loadWifButton->Bind(wxEVT_BUTTON, &Mainframe::OnLoadWIF, this);
+    new wxButton(panel, Load_WIF_Button, "Use WIF",
+                 wxPoint(670, 190), wxSize(120, 35));
 
     new wxStaticText(panel, wxID_ANY, "Brain Wallet", wxPoint(10, 300), wxSize(150, 35));
     brainTextCtl =
-        new wxTextCtrl(panel, wxID_ANY, "", wxPoint(160, 300), wxSize(500, 35));
-    brainTextCtl->Bind(wxEVT_TEXT, &Mainframe::OnTextEdit, this);
+        new wxTextCtrl(panel, Brain_Wallet_Text, "", wxPoint(160, 300), wxSize(500, 35));
     brainTextCtl->SetFocus();
 
     new wxStaticText(panel, wxID_ANY, "Message to sign", wxPoint(10, 350), wxSize(140, 30));
     signMessageCtl = new wxTextCtrl(panel, wxID_ANY, "", wxPoint(160, 345),
                                     wxSize(500, 75), wxTE_MULTILINE);
-    wxButton* signButton = new wxButton(panel, wxID_ANY, "Sign Message",
+    wxButton* signButton = new wxButton(panel, Sign_Message_Button, "Sign Message",
                                         wxPoint(670, 355), wxSize(120, 45));
-    signButton->Bind(wxEVT_BUTTON, &Mainframe::OnSignMessage, this);
 
     new wxStaticText(panel, wxID_ANY, "Base64 signature", wxPoint(10, 435), wxSize(140, 30));
     signatureOutputCtl = new wxTextCtrl(panel, wxID_ANY, "", wxPoint(160, 430),

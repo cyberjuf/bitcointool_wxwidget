@@ -8,6 +8,8 @@ class Mainframe : public wxFrame
 public:
   Mainframe(const wxString &title);
 
+  wxDECLARE_EVENT_TABLE();
+
 private:
   wxTextCtrl *lagacyAddr, *segwitAddr, *bech32Addr, *privkeyWIF, *privkeyBase58;
   wxChoice *netchoice;

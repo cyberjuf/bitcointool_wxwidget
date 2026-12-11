@@ -1,3 +1,4 @@
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)]
 # bitcointool_wxwidget
 for gennerate private key and address and sign message 
 and for educate about bitcoin

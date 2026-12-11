@@ -2,14 +2,21 @@
 for gennerate private key and address and sign message 
 and for educate about bitcoin
 
-dependance :
+## dependance :
+```bash
 gcc
 openssl > v3
 wxwidget
-
-How to compile
+```
+## How to compile
+```bash
 cd BTCwxwidget
 mkdir build
 cd build
 cmake ../ 
 cmake --build .
+```
+## run app
+```bash
+./wxbtctool.run
+```

@@ -1,24 +1,53 @@
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)]
-![Screenshot](screenshot.png)
-# bitcointool_wxwidget
-for gennerate private key and address and sign message 
-and for educate about bitcoin
+# BTC Address Tool for wxWidgets
 
-## dependance :
-```bash
-gcc
-openssl > v3
-wxwidget
+BTC Address Tool is a desktop application for generating Bitcoin-style keys and addresses, importing a WIF private key, and signing a message. It is also intended as an educational tool.
+
+![Application screenshot](screenshot.png)
+
+## Features
+
+- Generate a random private key and display its legacy, SegWit, and Bech32 addresses.
+- Derive a key from text entered in the **Brain Wallet** field.
+- Import a WIF private key and display the corresponding key and addresses.
+- Sign a message and display the Base64-encoded signature.
+- Choose Bitcoin mainnet, Bitcoin testnet, or Dogecoin address formats.
+- Save the displayed addresses and private key encodings to a text file.
+
+## Requirements
+
+You need a C++14 compiler, CMake 3.10 or newer, and these development libraries:
+
+- OpenSSL
+- wxWidgets (the `base` and `core` components)
+- libsecp256k1 (including its headers; used for message signing)
+
+Install the corresponding compiler, CMake, and library development packages for your operating system. CMake will report a missing dependency when configuring the project.
+
+## Build
+
+From the repository root, run:
+
+```sh
+cmake -S . -B build
+cmake --build build
 ```
-## How to compile
-```bash
-cd BTCwxwidget
-mkdir build
-cd build
-cmake ../ 
-cmake --build .
+
+The executable is created at `build/wxbtctools.run`.
+
+## Run
+
+```sh
+./build/wxbtctools.run
 ```
-## run app
-```bash
-./wxbtctool.run
-```
+
+## Security notes
+
+This application handles private keys directly. The **Save File** action writes private key material, including WIF and hexadecimal forms, in plain text. Keep saved files private and remove them securely when they are no longer needed.
+
+The Brain Wallet feature hashes the entered text to derive a private key. Human-chosen phrases are generally guessable, so this feature is for learning and experimentation; do not use it to protect funds. For real funds, use a reputable wallet and follow its key backup and security guidance.
+
+Signing requires a valid WIF key. Treat the key and generated signature as sensitive data, and verify the message and address before sharing a signature.
+
+## License
+
+This project is distributed under the MIT License. See [LICENSE.md](LICENSE.md).

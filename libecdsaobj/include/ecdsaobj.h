@@ -42,6 +42,8 @@ struct privatekeyST
 };
 
 std::string prepareSignMsg(const char *msg);
+bool VerifyBitcoinMessage(const std::string &address, const std::string &message,
+                          const std::string &signature);
 
 class BTCtools
 {

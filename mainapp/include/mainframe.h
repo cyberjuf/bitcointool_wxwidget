@@ -2,6 +2,7 @@
 #define MAINFRAME_H
 #include "ecdsaobj.h"
 #include <wx/wx.h>
+#include <wx/notebook.h>
 
 class Mainframe : public wxFrame
 {
@@ -13,12 +14,15 @@ public:
 private:
   wxTextCtrl *lagacyAddr, *segwitAddr, *bech32Addr, *privkeyWIF, *privkeyBase58;
   wxChoice *netchoice;
-  wxTextCtrl *brainTextCtl, *signMessageCtl, *signatureOutputCtl;
+  wxChoice *signAddressFormat;
+  wxTextCtrl *brainTextCtl, *signMessageCtl, *signatureOutputCtl, *signAddressCtl;
   BTCtools mybtc;
   void OnAbout(wxCommandEvent &event);
   void OnGenButtonClicked(wxCommandEvent &evt);
   void OnTextEdit(wxCommandEvent &evt);
   void OnSignMessage(wxCommandEvent &evt);
+  void OnVerifyMessage(wxCommandEvent &evt);
+  void OnAddressFormat(wxCommandEvent &evt);
   void OnLoadWIF(wxCommandEvent &evt);
   void DisplayBitcoinData();
   void OnSaveAs(wxCommandEvent &WXUNUSED(event));

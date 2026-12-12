@@ -490,3 +490,100 @@ std::string BTCtools::SignMessage(const std::string msg) const
     free(encoded);
     return result;
 }
+
+bool VerifyBitcoinMessage(const std::string& address, const std::string& message,
+                          const std::string& signatureText)
+{
+    if (signatureText.size() != 88 || signatureText[87] != '=' ||
+        signatureText[86] == '=') return false;
+    for (size_t i = 0; i < signatureText.size(); ++i)
+    {
+        const unsigned char ch = static_cast<unsigned char>(signatureText[i]);
+        if (ch == '=' && i != 87) return false;
+        const bool valid = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+                           (ch >= '0' && ch <= '9') || ch == '+' || ch == '/' || ch == '=';
+        if (!valid) return false;
+    }
+    size_t decodedSize = 0;
+    unsigned char* decoded = base64_decode(signatureText.c_str(), signatureText.size(), &decodedSize);
+    if (!decoded || decodedSize != 65)
+    {
+        free(decoded);
+        return false;
+    }
+    const int header = decoded[0];
+    if (header < 27 || header > 34)
+    {
+        free(decoded);
+        return false;
+    }
+    const bool compressed = ((header - 27) & 4) != 0;
+    const int recoveryId = (header - 27) & 3;
+
+    unsigned char addressData[32] = {};
+    size_t addressSize = 0;
+    const BitcoinResult addressResult = Bitcoin_DecodeBase58Check(
+        addressData, sizeof(addressData), &addressSize, address.data(), address.size());
+    const bool base58CheckOk = addressResult == BITCOIN_SUCCESS && addressSize == 21;
+
+    const std::string serialized = prepareSignMsg(message.c_str());
+    BitcoinSHA256 hash;
+    Bitcoin_DoubleSHA256(&hash, serialized.data(), serialized.size());
+    secp256k1_context* context = secp256k1_context_create(SECP256K1_CONTEXT_VERIFY);
+    secp256k1_ecdsa_recoverable_signature parsed;
+    secp256k1_pubkey recovered;
+    unsigned char publicKey[65];
+    size_t publicKeySize = sizeof(publicKey);
+    unsigned char compressedPublicKey[33];
+    size_t compressedPublicKeySize = sizeof(compressedPublicKey);
+    const bool recoveredOk = context &&
+        secp256k1_ecdsa_recoverable_signature_parse_compact(
+            context, &parsed, decoded + 1, recoveryId) &&
+        secp256k1_ecdsa_recover(context, &recovered, &parsed, hash.data) &&
+        secp256k1_ec_pubkey_serialize(context, publicKey, &publicKeySize, &recovered,
+            compressed ? SECP256K1_EC_COMPRESSED : SECP256K1_EC_UNCOMPRESSED) &&
+        secp256k1_ec_pubkey_serialize(context, compressedPublicKey,
+            &compressedPublicKeySize, &recovered, SECP256K1_EC_COMPRESSED);
+    free(decoded);
+    if (context) secp256k1_context_destroy(context);
+    if (!recoveredOk) return false;
+
+    const BitcoinRIPEMD160 legacyHash = sha256ripemd160encode(publicKey, publicKeySize);
+    const BitcoinRIPEMD160 witnessKeyHash = sha256ripemd160encode(
+        compressedPublicKey, compressedPublicKeySize);
+
+    if (base58CheckOk)
+    {
+        const unsigned char version = addressData[0];
+        const bool legacyVersion = version == 0x00 || version == 0x6f || version == 0x1e;
+        const bool scriptVersion = version == 0x05 || version == 0xc4 || version == 0x16;
+        if (legacyVersion && memcmp(addressData + 1, legacyHash.data,
+                                    BITCOIN_RIPEMD160_SIZE) == 0)
+            return true;
+        if (scriptVersion)
+        {
+            unsigned char redeemScript[22] = {0x00, 0x14};
+            memcpy(redeemScript + 2, witnessKeyHash.data, BITCOIN_RIPEMD160_SIZE);
+            const BitcoinRIPEMD160 scriptHash = sha256ripemd160encode(
+                redeemScript, sizeof(redeemScript));
+            if (memcmp(addressData + 1, scriptHash.data,
+                       BITCOIN_RIPEMD160_SIZE) == 0)
+                return true;
+        }
+    }
+
+    int witnessVersion = -1;
+    uint8_t witnessProgram[40] = {};
+    size_t witnessProgramSize = 0;
+    const char* hrps[] = {"bc", "tb", "dc"};
+    for (const char* hrp : hrps)
+    {
+        if (segwit_addr_decode(&witnessVersion, witnessProgram,
+                               &witnessProgramSize, hrp, address.c_str()) &&
+            witnessVersion == 0 && witnessProgramSize == BITCOIN_RIPEMD160_SIZE &&
+            memcmp(witnessProgram, witnessKeyHash.data,
+                   BITCOIN_RIPEMD160_SIZE) == 0)
+            return true;
+    }
+    return false;
+}

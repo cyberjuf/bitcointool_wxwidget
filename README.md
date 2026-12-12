@@ -2,7 +2,7 @@
 
 BTC Address Tool is a desktop application for generating Bitcoin-style keys and addresses, importing a WIF private key, and signing a message. It is also intended as an educational tool.
 
-![Application screenshot](screenshot.png)
+![Application screenshot](Screenshot.png)
 
 ## Features
 

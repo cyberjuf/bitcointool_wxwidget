@@ -1,6 +1,8 @@
 #include "../bitcoin.xpm"
 #include "mainframe.h"
 #include <wx/filedlg.h>
+#include <wx/artprov.h>
+#include <wx/statbmp.h>
 #include <wx/wfstream.h>
 #include <wx/wx.h>
 #include <cstdio>
@@ -12,6 +14,8 @@ enum
     Save_Button,
     Load_WIF_Button,
     Sign_Message_Button,
+    Verify_Message_Button,
+    Sign_Address_Format,
     Brain_Wallet_Text
 };
 
@@ -21,6 +25,8 @@ wxBEGIN_EVENT_TABLE(Mainframe, wxFrame)
     EVT_BUTTON(Save_Button, Mainframe::OnSaveAs)
     EVT_BUTTON(Load_WIF_Button, Mainframe::OnLoadWIF)
     EVT_BUTTON(Sign_Message_Button, Mainframe::OnSignMessage)
+    EVT_BUTTON(Verify_Message_Button, Mainframe::OnVerifyMessage)
+    EVT_CHOICE(Sign_Address_Format, Mainframe::OnAddressFormat)
     EVT_TEXT(Brain_Wallet_Text, Mainframe::OnTextEdit)
 wxEND_EVENT_TABLE()
 
@@ -36,7 +42,15 @@ Mainframe::Mainframe(const wxString& title)
     wxMenuBar* menuBar = new wxMenuBar(wxMB_DOCKABLE);
     menuBar->Append(helpMenu, "&Help");
     SetMenuBar(menuBar);
-    wxPanel* panel = new wxPanel(this);
+    wxNotebook* notebook = new wxNotebook(this, wxID_ANY);
+    wxPanel* panel = new wxPanel(notebook);
+    wxPanel* signPanel = new wxPanel(notebook);
+    notebook->AddPage(panel, "Main", true);
+    notebook->AddPage(signPanel, "Sign / Verify", false);
+    wxBoxSizer* frameSizer = new wxBoxSizer(wxVERTICAL);
+    frameSizer->Add(notebook, 1, wxEXPAND);
+    SetSizer(frameSizer);
+    SetClientSize(820, 540);
     new wxButton(panel, Gen_Button, "Gen New Address",
                  wxPoint(500, 240), wxSize(290, 50));
     new wxButton(panel, Save_Button, "Save File",
@@ -73,15 +87,35 @@ Mainframe::Mainframe(const wxString& title)
         new wxTextCtrl(panel, Brain_Wallet_Text, "", wxPoint(160, 300), wxSize(500, 35));
     brainTextCtl->SetFocus();
 
-    new wxStaticText(panel, wxID_ANY, "Message to sign", wxPoint(10, 350), wxSize(140, 30));
-    signMessageCtl = new wxTextCtrl(panel, wxID_ANY, "", wxPoint(160, 345),
+    new wxStaticText(signPanel, wxID_ANY, "Message to sign", wxPoint(10, 20), wxSize(140, 30));
+    signMessageCtl = new wxTextCtrl(signPanel, wxID_ANY, "", wxPoint(160, 15),
                                     wxSize(500, 75), wxTE_MULTILINE);
-    wxButton* signButton = new wxButton(panel, Sign_Message_Button, "Sign Message",
-                                        wxPoint(670, 355), wxSize(120, 45));
+    wxButton* signButton = new wxButton(signPanel, Sign_Message_Button, "Sign Message",
+                                        wxPoint(670, 30), wxSize(120, 45));
+    signButton->SetBitmapLabel(
+        wxArtProvider::GetBitmap(wxART_EDIT, wxART_BUTTON, wxSize(16, 16)));
 
-    new wxStaticText(panel, wxID_ANY, "Base64 signature", wxPoint(10, 435), wxSize(140, 30));
-    signatureOutputCtl = new wxTextCtrl(panel, wxID_ANY, "", wxPoint(160, 430),
-                                        wxSize(630, 55), wxTE_MULTILINE | wxTE_READONLY);
+    new wxStaticText(signPanel, wxID_ANY, "Address type", wxPoint(10, 115), wxSize(140, 30));
+    wxArrayString addressFormats;
+    addressFormats.Add("Legacy (P2PKH)");
+    addressFormats.Add("SegWit (P2SH)");
+    addressFormats.Add("Bech32 (P2WPKH)");
+    signAddressFormat = new wxChoice(signPanel, Sign_Address_Format,
+                                     wxPoint(160, 110), wxSize(220, 35), addressFormats);
+    signAddressFormat->SetSelection(0);
+    new wxStaticText(signPanel, wxID_ANY, "Signing address", wxPoint(10, 160), wxSize(140, 30));
+    signAddressCtl = new wxTextCtrl(signPanel, wxID_ANY, "", wxPoint(160, 155),
+                                    wxSize(630, 35));
+    new wxStaticText(signPanel, wxID_ANY, "Base64 signature", wxPoint(10, 205), wxSize(140, 30));
+    signatureOutputCtl = new wxTextCtrl(signPanel, wxID_ANY, "", wxPoint(160, 200),
+                                        wxSize(500, 55), wxTE_MULTILINE);
+    wxButton* verifyButton = new wxButton(signPanel, Verify_Message_Button, "Verify",
+                                          wxPoint(670, 205), wxSize(120, 45));
+    verifyButton->SetBitmapLabel(
+        wxArtProvider::GetBitmap(wxART_TICK_MARK, wxART_BUTTON, wxSize(16, 16)));
+    new wxStaticText(signPanel, wxID_ANY,
+                     "Bitcoin message signatures use a legacy P2PKH address.",
+                     wxPoint(10, 270), wxSize(600, 30));
     CreateStatusBar();
     // SetStatusText("Welcome to wxWidgets!");
     // wxLogMessage("Hello world from wxWidgets!");
@@ -101,17 +135,19 @@ void Mainframe::OnSignMessage(wxCommandEvent& evt)
                      "Signing failed", wxOK | wxICON_ERROR, this);
         return;
     }
-    netchoice->SetSelection(signer.network == CNETWORK::mainnet ? 0 :
-                            signer.network == CNETWORK::testnet ? 1 : 2);
-    DisplayBitcoinData();
-
-    const std::string signingAddress = signer.getBech32Address();
-    if (bech32Addr->GetValue().ToStdString() != signingAddress)
+    const int addressFormat = signAddressFormat->GetSelection();
+    const std::string signingAddress = addressFormat == 1 ? signer.getSegwitAddress() :
+                                       addressFormat == 2 ? signer.getBech32Address() :
+                                                            signer.getLagacyAddress();
+    if (signAddressCtl->GetValue().ToStdString() != signingAddress)
     {
-        wxMessageBox("The displayed address does not match the WIF key. Reload the WIF and try again.",
+        wxMessageBox("The signing address does not match the WIF key. Restore the derived address before signing.",
                      "Signing failed", wxOK | wxICON_ERROR, this);
         return;
     }
+    netchoice->SetSelection(signer.network == CNETWORK::mainnet ? 0 :
+                            signer.network == CNETWORK::testnet ? 1 : 2);
+    DisplayBitcoinData();
 
     // Keep the wxString alive while its UTF-8 buffer is used; converting a
     // temporary GetValue() result leaves the buffer dangling.
@@ -155,9 +191,78 @@ void Mainframe::OnSignMessage(wxCommandEvent& evt)
     fflush(stderr);
 
     signatureOutputCtl->SetValue(signature);
+    signAddressCtl->SetValue(wxString::FromUTF8(signingAddress));
     SetStatusText(wxString("Signed for ") + wxString::FromUTF8(signingAddress) +
                   wxString::Format(" (%lu UTF-8 bytes)",
                                    static_cast<unsigned long>(message.size())));
+}
+
+void Mainframe::OnVerifyMessage(wxCommandEvent& evt)
+{
+    (void)evt;
+    const wxString messageText = signMessageCtl->GetValue();
+    const wxScopedCharBuffer utf8 = messageText.utf8_str();
+    if (!utf8.data() && !messageText.empty())
+    {
+        wxMessageBox("Could not convert the message to UTF-8.",
+                     "Verification failed", wxOK | wxICON_ERROR, this);
+        return;
+    }
+    std::string message;
+    if (utf8.data()) message.assign(utf8.data(), utf8.length());
+    const bool valid = VerifyBitcoinMessage(signAddressCtl->GetValue().ToStdString(),
+                                             message, signatureOutputCtl->GetValue().ToStdString());
+    SetStatusText(valid ? "Signature is valid for this address and message."
+                        : "Signature is invalid for this address and message.");
+    wxDialog resultDialog(this, wxID_ANY, "Message verification",
+                          wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE);
+    wxBitmap resultBitmap(36, 36, 24);
+    wxMemoryDC iconDc;
+    iconDc.SelectObject(resultBitmap);
+    iconDc.SetBackground(wxBrush(resultDialog.GetBackgroundColour()));
+    iconDc.Clear();
+    const wxColour iconColour = valid ? wxColour(35, 145, 75) : wxColour(190, 55, 55);
+    iconDc.SetPen(wxPen(iconColour, 3));
+    iconDc.SetBrush(*wxTRANSPARENT_BRUSH);
+    iconDc.DrawEllipse(3, 3, 30, 30);
+    if (valid)
+    {
+        iconDc.DrawLine(10, 18, 15, 23);
+        iconDc.DrawLine(15, 23, 25, 12);
+    }
+    else
+    {
+        iconDc.DrawLine(11, 11, 25, 25);
+        iconDc.DrawLine(25, 11, 11, 25);
+    }
+    iconDc.SelectObject(wxNullBitmap);
+
+    wxBoxSizer* dialogSizer = new wxBoxSizer(wxVERTICAL);
+    wxBoxSizer* messageSizer = new wxBoxSizer(wxHORIZONTAL);
+    messageSizer->Add(new wxStaticBitmap(&resultDialog, wxID_ANY, resultBitmap),
+                      0, wxALIGN_CENTER_VERTICAL | wxRIGHT, 12);
+    messageSizer->Add(new wxStaticText(&resultDialog, wxID_ANY,
+        valid ? "Signature is valid for this address and message."
+              : "Signature is invalid for this address and message."),
+        0, wxALIGN_CENTER_VERTICAL);
+    dialogSizer->Add(messageSizer, 0, wxALL, 16);
+    wxStdDialogButtonSizer* buttons = new wxStdDialogButtonSizer();
+    buttons->AddButton(new wxButton(&resultDialog, wxID_OK));
+    buttons->Realize();
+    dialogSizer->Add(buttons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 12);
+    resultDialog.SetSizerAndFit(dialogSizer);
+    resultDialog.CentreOnParent();
+    resultDialog.ShowModal();
+}
+
+void Mainframe::OnAddressFormat(wxCommandEvent& evt)
+{
+    (void)evt;
+    const int format = signAddressFormat->GetSelection();
+    const std::string address = format == 1 ? mybtc.getSegwitAddress() :
+                                format == 2 ? mybtc.getBech32Address() :
+                                              mybtc.getLagacyAddress();
+    signAddressCtl->SetValue(wxString::FromUTF8(address));
 }
 
 void Mainframe::OnLoadWIF(wxCommandEvent& evt)
@@ -225,6 +330,11 @@ void Mainframe::DisplayBitcoinData()
     bech32Addr->WriteText(mybtc.getBech32Address());
     privkeyBase58->WriteText(mybtc.getPrivateKeyBase58Check());
     privkeyWIF->WriteText(mybtc.getPrivateKeyWIF_str());
+    const int addressFormat = signAddressFormat->GetSelection();
+    const std::string signingAddress = addressFormat == 1 ? mybtc.getSegwitAddress() :
+                                      addressFormat == 2 ? mybtc.getBech32Address() :
+                                                           mybtc.getLagacyAddress();
+    signAddressCtl->SetValue(wxString::FromUTF8(signingAddress));
     str_status =
         wxString::Format("PrivateKey Hex is: %s", mybtc.getPrivateKeyHex());
     wxLogStatus(str_status);

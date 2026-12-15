@@ -71,53 +71,81 @@ public:
         }
     }
 
-/** Generate key pair private key and public key.
-   *  \return 1 if SUCCESS and 0 otherwise.
-   */
+    /** Generate a new random secp256k1 key pair, replacing the current pair.
+     *  \return 1 on success, 0 on failure.
+     */
     int genRandomkey();
 
-/** Set Privatekey to key pair obj automatic calculate publickey.
-   * \param _privatekey
-   *  \return 1 if SUCCESS and 0 otherwise.
-   */
+    /** Set the private key from its big-endian byte representation.
+     *  The public key is derived automatically. The input must contain 1 to 32
+     *  bytes and represent a valid secp256k1 private key.
+     *  \param _privatekey Private-key bytes.
+     *  \param _size Number of bytes in _privatekey.
+     *  \return 1 on success, 0 on failure.
+     */
     int setKeyPair(unsigned char* _privatekey, size_t _size);
 
+    /** Set the private key from a BIGNUM and derive its public key.
+     *  The value must be in the range [1, secp256k1_order - 1].
+     *  \param _privatekey Private-key integer; it is not modified.
+     *  \return 1 on success, 0 on failure.
+     */
     int setKeyPair(BIGNUM* _privatekey);
 
+    /** Decode and set a Base58Check-encoded WIF private key.
+     *  Updates network and public-key serialization form on success.
+     *  \param wif WIF string for mainnet, testnet, or Dogecoin.
+     *  \return true if the WIF is valid and the key was set; false otherwise.
+     */
     bool setKeyPairWIF(const std::string& wif);
 
-/** Return Current Private key of object.
-   *  \return BIGNUM of private key or null.
-   */
+    /** Get the current private key.
+     *  \return Borrowed pointer to the key's BIGNUM, or nullptr if no key is set.
+     *  Do not free or modify the returned value; it is owned by this object.
+     */
     BIGNUM* getPrivateKey() const;
 
-/** Return Current Public key of object.
-   *  \return EC_POINT * of Public key or null.
-   */
+    /** Get the current public key.
+     *  \return Borrowed pointer to the public EC_POINT, or nullptr if no key is set.
+     *  The returned point is owned by this object and must not be freed.
+     */
     const EC_POINT* getPublicKey() const;
 
+    /** Return the private key as hexadecimal text, or an empty string if unset. */
     std::string getPrivateKeyHex() const;
 
+    /** Return the private key as WIF text, or an empty string if unset. */
     std::string getPrivateKeyWIF_str() const;
 
+    /** Return the raw WIF payload bytes, or nullptr if no key is set. */
     std::unique_ptr<unsigned char[] > getPrivateKeyWIF_bin() const;
 
+    /** Return the private key encoded with Base58Check, or empty if unset. */
     std::string getPrivateKeyBase58Check() const;
 
+    /** Serialize the public key as hexadecimal using the requested point form. */
     std::string getPublicKeyHex(point_conversion_form_t _pform) const;
 
+    /** Serialize the public key with Base58Check using the requested point form. */
     std::string getPublicKeyBase58Check(point_conversion_form_t _pform) const;
 
+    /** Return the serialized public key bytes, or nullptr if no key is set. */
     std::unique_ptr<unsigned char[] >
     getPublicKeyRaw(point_conversion_form_t _pform) const;
 
+    /** Return the legacy P2PKH address for the requested public-key form. */
     std::string getLagacyAddress(
         point_conversion_form_t _pform = POINT_CONVERSION_COMPRESSED) const;
 
+    /** Return the native SegWit P2WPKH address for the current public key. */
     std::string getSegwitAddress() const;
 
+    /** Return the Bech32 address for the current public key. */
     std::string getBech32Address() const;
 
+    /** Sign a Bitcoin signed-message payload with the current private key.
+     *  \return Base64-encoded compact signature, or an empty string on failure.
+     */
     std::string SignMessage(const std::string msg) const;
 };
 #endif

@@ -15,6 +15,7 @@ private:
   wxTextCtrl *lagacyAddr, *segwitAddr, *bech32Addr, *privkeyWIF, *privkeyBase58;
   wxChoice *netchoice;
   wxChoice *signAddressFormat;
+  wxButton *checkValueButton;
   wxTextCtrl *brainTextCtl, *signMessageCtl, *signatureOutputCtl, *signAddressCtl;
   BTCtools mybtc;
   void OnAbout(wxCommandEvent &event);
@@ -24,6 +25,7 @@ private:
   void OnVerifyMessage(wxCommandEvent &evt);
   void OnAddressFormat(wxCommandEvent &evt);
   void OnLoadWIF(wxCommandEvent &evt);
+  void OnCheckValue(wxCommandEvent &evt);
   void DisplayBitcoinData();
   void OnSaveAs(wxCommandEvent &WXUNUSED(event));
 };

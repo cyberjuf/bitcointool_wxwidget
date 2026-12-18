@@ -6,6 +6,8 @@
 #include <wx/wfstream.h>
 #include <wx/wx.h>
 #include <cstdio>
+#include <regex>
+#include <curl/curl.h>
 // #include "maindef.h"
 enum
 {
@@ -16,7 +18,8 @@ enum
     Sign_Message_Button,
     Verify_Message_Button,
     Sign_Address_Format,
-    Brain_Wallet_Text
+    Brain_Wallet_Text,
+    Check_Value_Button
 };
 
 wxBEGIN_EVENT_TABLE(Mainframe, wxFrame)
@@ -28,6 +31,7 @@ wxBEGIN_EVENT_TABLE(Mainframe, wxFrame)
     EVT_BUTTON(Verify_Message_Button, Mainframe::OnVerifyMessage)
     EVT_CHOICE(Sign_Address_Format, Mainframe::OnAddressFormat)
     EVT_TEXT(Brain_Wallet_Text, Mainframe::OnTextEdit)
+    EVT_BUTTON(Check_Value_Button, Mainframe::OnCheckValue)
 wxEND_EVENT_TABLE()
 
 Mainframe::Mainframe(const wxString& title)
@@ -86,6 +90,8 @@ Mainframe::Mainframe(const wxString& title)
     brainTextCtl =
         new wxTextCtrl(panel, Brain_Wallet_Text, "", wxPoint(160, 300), wxSize(500, 35));
     brainTextCtl->SetFocus();
+    checkValueButton = new wxButton(panel, Check_Value_Button, "Check Value",
+                                    wxPoint(10, 355), wxSize(180, 40));
 
     new wxStaticText(signPanel, wxID_ANY, "Message to sign", wxPoint(10, 20), wxSize(140, 30));
     signMessageCtl = new wxTextCtrl(signPanel, wxID_ANY, "", wxPoint(160, 15),
@@ -121,6 +127,109 @@ Mainframe::Mainframe(const wxString& title)
     // wxLogMessage("Hello world from wxWidgets!");
     wxCommandEvent evt;
     OnGenButtonClicked(evt);
+}
+
+static size_t AppendHttpBody(char* data, size_t size, size_t count, void* context)
+{
+    std::string* body = static_cast<std::string*>(context);
+    body->append(data, size * count);
+    return size * count;
+}
+
+void Mainframe::OnCheckValue(wxCommandEvent& evt)
+{
+    (void)evt;
+    if (netchoice->GetSelection() != 0)
+    {
+        wxMessageBox("mempool.space balance lookup supports Bitcoin mainnet addresses only.",
+                     "Bitcoin address balances", wxOK | wxICON_WARNING, this);
+        return;
+    }
+    const std::string addresses[3] = {lagacyAddr->GetValue().ToStdString(),
+                                      segwitAddr->GetValue().ToStdString(),
+                                      bech32Addr->GetValue().ToStdString()};
+    const wxString labels[3] = {"Legacy", "SegWit", "Bech32"};
+    long long balances[3] = {};
+    bool failed[3] = {};
+    checkValueButton->Disable();
+    SetStatusText("Checking address balances with mempool.space...");
+
+    CURL* curl = curl_easy_init();
+    if (!curl)
+    {
+        checkValueButton->Enable();
+        wxMessageBox("Could not initialize the network request.", "Bitcoin address balances",
+                     wxOK | wxICON_ERROR, this);
+        return;
+    }
+    for (int i = 0; i < 3; ++i)
+    {
+        std::string body;
+        const std::string url = "https://mempool.space/api/address/" + addresses[i];
+        curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+        curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, AppendHttpBody);
+        curl_easy_setopt(curl, CURLOPT_WRITEDATA, &body);
+        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 10L);
+        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 20L);
+        curl_easy_setopt(curl, CURLOPT_USERAGENT, "BTCwxwidget/1.0");
+        const CURLcode result = curl_easy_perform(curl);
+        long status = 0;
+        curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+        if (result != CURLE_OK || status != 200)
+        {
+            failed[i] = true;
+            continue;
+        }
+        const char* sections[] = {"chain_stats", "mempool_stats"};
+        const char* fields[] = {"funded_txo_sum", "spent_txo_sum"};
+        long long amounts[2][2] = {};
+        bool valid = true;
+        for (int section = 0; section < 2; ++section)
+        {
+            const std::regex sectionPattern(std::string("\\\"") + sections[section] + "\\\"\\s*:\\s*\\{([^}]*)\\}");
+            std::smatch sectionMatch;
+            if (!std::regex_search(body, sectionMatch, sectionPattern)) { valid = false; break; }
+            const std::string sectionBody = sectionMatch[1].str();
+            for (int field = 0; field < 2; ++field)
+            {
+                const std::regex fieldPattern(std::string("\\\"") + fields[field] + "\\\"\\s*:\\s*([0-9]+)");
+                std::smatch fieldMatch;
+                if (!std::regex_search(sectionBody, fieldMatch, fieldPattern)) { valid = false; break; }
+                amounts[section][field] = std::stoll(fieldMatch[1].str());
+            }
+            if (!valid) break;
+        }
+        if (valid)
+            balances[i] = amounts[0][0] - amounts[0][1] + amounts[1][0] - amounts[1][1];
+        else
+            failed[i] = true;
+    }
+    curl_easy_cleanup(curl);
+
+    wxString report;
+    long long total = 0;
+    bool anyFailed = false;
+    for (int i = 0; i < 3; ++i)
+    {
+        report += labels[i] + ": ";
+        if (failed[i])
+        {
+            report += "Could not retrieve balance\n";
+            anyFailed = true;
+        }
+        else
+        {
+            report += wxString::Format("%.8f BTC\n", balances[i] / 100000000.0);
+            total += balances[i];
+        }
+    }
+    report += wxString::Format(anyFailed ? "\nPartial total: %.8f BTC" :
+                                           "\nCombined total: %.8f BTC",
+                               total / 100000000.0);
+    checkValueButton->Enable();
+    SetStatusText("Address balance check complete.");
+    wxMessageBox(report, "Bitcoin address balances", wxOK | (anyFailed ? wxICON_WARNING : wxICON_INFORMATION), this);
 }
 
 void Mainframe::OnSignMessage(wxCommandEvent& evt)

@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(OpenSSL REQUIRED)
 find_package(wxWidgets REQUIRED COMPONENTS core base)
+find_package(CURL REQUIRED)
 include(${wxWidgets_USE_FILE})
 find_path(SECP256K1_INCLUDE_DIR NAMES secp256k1.h)
 find_library(SECP256K1_LIBRARY NAMES secp256k1)
@@ -43,4 +44,5 @@ target_include_directories(wxbtctools.run PRIVATE
 target_link_libraries(wxbtctools.run PRIVATE
     ecdsaobj
     ${wxWidgets_LIBRARIES}
+    CURL::libcurl
 )

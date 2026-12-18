@@ -225,7 +225,7 @@ void Mainframe::OnCheckValue(wxCommandEvent& evt)
     bool anyFailed = false;
     for (int i = 0; i < 3; ++i)
     {
-        report += labels[i] + ": ";
+        report += labels[i] + " address:\n  " + wxString::FromUTF8(addresses[i]) + "\n  ";
         if (failed[i])
         {
             report += "Could not retrieve balance\n";

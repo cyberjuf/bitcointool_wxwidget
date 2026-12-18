@@ -2,6 +2,9 @@
 #include "mainframe.h"
 #include <wx/filedlg.h>
 #include <wx/artprov.h>
+#include <wx/sound.h>
+#include <wx/filename.h>
+#include <wx/stdpaths.h>
 #include <wx/statbmp.h>
 #include <wx/wfstream.h>
 #include <wx/wx.h>
@@ -33,6 +36,14 @@ wxBEGIN_EVENT_TABLE(Mainframe, wxFrame)
     EVT_TEXT(Brain_Wallet_Text, Mainframe::OnTextEdit)
     EVT_BUTTON(Check_Value_Button, Mainframe::OnCheckValue)
 wxEND_EVENT_TABLE()
+
+static void PlayDing()
+{
+    const wxString soundPath = wxFileName(wxStandardPaths::Get().GetExecutablePath())
+                                   .GetPathWithSep() + "ding.wav";
+    if (!wxSound::Play(soundPath, wxSOUND_ASYNC))
+        wxBell();
+}
 
 Mainframe::Mainframe(const wxString& title)
 : wxFrame(nullptr, wxID_ANY, title, wxDefaultPosition, wxDefaultSize,
@@ -141,6 +152,7 @@ void Mainframe::OnCheckValue(wxCommandEvent& evt)
     (void)evt;
     if (netchoice->GetSelection() != 0)
     {
+        PlayDing();
         wxMessageBox("mempool.space balance lookup supports Bitcoin mainnet addresses only.",
                      "Bitcoin address balances", wxOK | wxICON_WARNING, this);
         return;
@@ -158,6 +170,7 @@ void Mainframe::OnCheckValue(wxCommandEvent& evt)
     if (!curl)
     {
         checkValueButton->Enable();
+        PlayDing();
         wxMessageBox("Could not initialize the network request.", "Bitcoin address balances",
                      wxOK | wxICON_ERROR, this);
         return;
@@ -229,6 +242,7 @@ void Mainframe::OnCheckValue(wxCommandEvent& evt)
                                total / 100000000.0);
     checkValueButton->Enable();
     SetStatusText("Address balance check complete.");
+    PlayDing();
     wxMessageBox(report, "Bitcoin address balances", wxOK | (anyFailed ? wxICON_WARNING : wxICON_INFORMATION), this);
 }
 

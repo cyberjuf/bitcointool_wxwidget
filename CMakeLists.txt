@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.10)
 project(btcaddress VERSION 1.0 LANGUAGES CXX)
 
 configure_file(mainapp/ding.wav ding.wav COPYONLY)
+configure_file(mainapp/alert.wav alert.wav COPYONLY)
 
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

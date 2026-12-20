@@ -37,13 +37,16 @@ wxBEGIN_EVENT_TABLE(Mainframe, wxFrame)
     EVT_BUTTON(Check_Value_Button, Mainframe::OnCheckValue)
 wxEND_EVENT_TABLE()
 
-static void PlayDing()
+static void PlayBalanceSound(const wxString& filename)
 {
     const wxString soundPath = wxFileName(wxStandardPaths::Get().GetExecutablePath())
-                                   .GetPathWithSep() + "ding.wav";
+                                   .GetPathWithSep() + filename;
     if (!wxSound::Play(soundPath, wxSOUND_ASYNC))
         wxBell();
 }
+
+static void PlayDing() { PlayBalanceSound("ding.wav"); }
+static void PlayAlert() { PlayBalanceSound("alert.wav"); }
 
 Mainframe::Mainframe(const wxString& title)
 : wxFrame(nullptr, wxID_ANY, title, wxDefaultPosition, wxDefaultSize,
@@ -223,6 +226,7 @@ void Mainframe::OnCheckValue(wxCommandEvent& evt)
     wxString report;
     long long total = 0;
     bool anyFailed = false;
+    bool hasNonZeroBalance = false;
     for (int i = 0; i < 3; ++i)
     {
         report += labels[i] + " address:\n  " + wxString::FromUTF8(addresses[i]) + "\n  ";
@@ -235,6 +239,8 @@ void Mainframe::OnCheckValue(wxCommandEvent& evt)
         {
             report += wxString::Format("%.8f BTC\n", balances[i] / 100000000.0);
             total += balances[i];
+            if (balances[i] != 0)
+                hasNonZeroBalance = true;
         }
     }
     report += wxString::Format(anyFailed ? "\nPartial total: %.8f BTC" :
@@ -242,7 +248,10 @@ void Mainframe::OnCheckValue(wxCommandEvent& evt)
                                total / 100000000.0);
     checkValueButton->Enable();
     SetStatusText("Address balance check complete.");
-    PlayDing();
+    if (hasNonZeroBalance)
+        PlayAlert();
+    else
+        PlayDing();
     wxMessageBox(report, "Bitcoin address balances", wxOK | (anyFailed ? wxICON_WARNING : wxICON_INFORMATION), this);
 }
 

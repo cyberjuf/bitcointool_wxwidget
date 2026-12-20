@@ -68,74 +68,118 @@ Mainframe::Mainframe(const wxString& title)
     wxBoxSizer* frameSizer = new wxBoxSizer(wxVERTICAL);
     frameSizer->Add(notebook, 1, wxEXPAND);
     SetSizer(frameSizer);
-    SetClientSize(820, 540);
-    new wxButton(panel, Gen_Button, "Gen New Address",
-                 wxPoint(500, 240), wxSize(290, 50));
-    new wxButton(panel, Save_Button, "Save File",
-                 wxPoint(200, 240), wxSize(290, 50));
+    SetClientSize(860, 600);
+    SetMinClientSize(wxSize(760, 540));
 
+    wxBoxSizer* mainSizer = new wxBoxSizer(wxVERTICAL);
+    wxStaticText* mainTitle = new wxStaticText(panel, wxID_ANY, "Bitcoin address wallet");
+    wxFont titleFont = mainTitle->GetFont();
+    titleFont.SetPointSize(titleFont.GetPointSize() + 4);
+    titleFont.SetWeight(wxFONTWEIGHT_BOLD);
+    mainTitle->SetFont(titleFont);
+    mainSizer->Add(mainTitle, 0, wxLEFT | wxRIGHT | wxTOP, 18);
+    mainSizer->Add(new wxStaticText(panel, wxID_ANY,
+        "Generate addresses, import a WIF key, or check Bitcoin balances."),
+        0, wxLEFT | wxRIGHT | wxBOTTOM, 18);
+
+    wxStaticBoxSizer* addressBox = new wxStaticBoxSizer(wxVERTICAL, panel, "Addresses");
+    wxFlexGridSizer* addressGrid = new wxFlexGridSizer(3, 2, 10, 12);
+    addressGrid->AddGrowableCol(1, 1);
+    addressGrid->Add(new wxStaticText(panel, wxID_ANY, "Legacy (P2PKH)"), 0, wxALIGN_CENTER_VERTICAL);
+    lagacyAddr = new wxTextCtrl(panel, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
+    addressGrid->Add(lagacyAddr, 1, wxEXPAND);
+    addressGrid->Add(new wxStaticText(panel, wxID_ANY, "SegWit (P2SH)"), 0, wxALIGN_CENTER_VERTICAL);
+    segwitAddr = new wxTextCtrl(panel, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
+    addressGrid->Add(segwitAddr, 1, wxEXPAND);
+    addressGrid->Add(new wxStaticText(panel, wxID_ANY, "Bech32 (P2WPKH)"), 0, wxALIGN_CENTER_VERTICAL);
+    bech32Addr = new wxTextCtrl(panel, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
+    addressGrid->Add(bech32Addr, 1, wxEXPAND);
+    addressBox->Add(addressGrid, 1, wxEXPAND | wxALL, 12);
+    mainSizer->Add(addressBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 16);
+
+    wxStaticBoxSizer* keyBox = new wxStaticBoxSizer(wxVERTICAL, panel, "Private key");
+    wxFlexGridSizer* keyGrid = new wxFlexGridSizer(2, 3, 10, 12);
+    keyGrid->AddGrowableCol(1, 1);
+    keyGrid->Add(new wxStaticText(panel, wxID_ANY, "Base58"), 0, wxALIGN_CENTER_VERTICAL);
+    privkeyBase58 = new wxTextCtrl(panel, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
+    keyGrid->Add(privkeyBase58, 1, wxEXPAND);
+    keyGrid->AddSpacer(1);
+    keyGrid->Add(new wxStaticText(panel, wxID_ANY, "WIF"), 0, wxALIGN_CENTER_VERTICAL);
+    privkeyWIF = new wxTextCtrl(panel, wxID_ANY, "");
+    keyGrid->Add(privkeyWIF, 1, wxEXPAND);
+    keyGrid->Add(new wxButton(panel, Load_WIF_Button, "Import WIF"), 0, wxEXPAND);
+    keyBox->Add(keyGrid, 1, wxEXPAND | wxALL, 12);
+    mainSizer->Add(keyBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 16);
+
+    wxStaticBoxSizer* brainBox = new wxStaticBoxSizer(wxVERTICAL, panel, "Brain wallet");
+    brainTextCtl = new wxTextCtrl(panel, Brain_Wallet_Text, "");
+    brainTextCtl->SetHint("Enter text to derive a private key");
+    brainBox->Add(brainTextCtl, 0, wxEXPAND | wxALL, 12);
+    mainSizer->Add(brainBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 16);
+
+    wxBoxSizer* actions = new wxBoxSizer(wxHORIZONTAL);
     wxArrayString choices;
-    choices.Add("Main Network (Bitcoin)");
-    choices.Add("Test Network (Bitcoin)");
-    choices.Add("DogeCoin");
-    netchoice =
-        new wxChoice(panel, wxID_ANY, wxPoint(10, 240), wxSize(170, 50), choices);
+    choices.Add("Bitcoin mainnet");
+    choices.Add("Bitcoin testnet");
+    choices.Add("Dogecoin");
+    netchoice = new wxChoice(panel, wxID_ANY, wxDefaultPosition, wxSize(170, -1), choices);
     netchoice->Select(0);
+    actions->Add(netchoice, 0, wxRIGHT, 10);
+    actions->Add(new wxButton(panel, Gen_Button, "Generate new address"), 0, wxRIGHT, 10);
+    actions->Add(new wxButton(panel, Save_Button, "Save file"), 0, wxRIGHT, 10);
+    checkValueButton = new wxButton(panel, Check_Value_Button, "Check balance");
+    actions->Add(checkValueButton, 0);
+    mainSizer->Add(actions, 0, wxLEFT | wxRIGHT | wxBOTTOM, 16);
+    panel->SetSizer(mainSizer);
 
-    new wxStaticText(panel, wxID_ANY, "Lagacy Address", wxPoint(10, 10), wxSize(150, 35));
-    lagacyAddr = new wxTextCtrl(panel, wxID_ANY, "", wxPoint(160, 10),
-                                wxSize(500, 30), wxTE_READONLY);
-    new wxStaticText(panel, wxID_ANY, "Sigwit Address", wxPoint(10, 55), wxSize(150, 35));
-    segwitAddr = new wxTextCtrl(panel, wxID_ANY, "", wxPoint(160, 55),
-                                wxSize(500, 30), wxTE_READONLY);
-    new wxStaticText(panel, wxID_ANY, "Bech32 Address", wxPoint(10, 100), wxSize(150, 35));
-    bech32Addr = new wxTextCtrl(panel, wxID_ANY, "", wxPoint(160, 100),
-                                wxSize(500, 35), wxTE_READONLY);
-    new wxStaticText(panel, wxID_ANY, "Privatekey Base58 ", wxPoint(10, 145), wxSize(150, 35));
-    privkeyBase58 = new wxTextCtrl(panel, wxID_ANY, "", wxPoint(160, 145),
-                                   wxSize(500, 35), wxTE_READONLY);
-    new wxStaticText(panel, wxID_ANY, "WIF Privatekey ", wxPoint(10, 190), wxSize(150, 35));
-    privkeyWIF = new wxTextCtrl(panel, wxID_ANY, "", wxPoint(160, 190),
-                                wxSize(500, 35));
-    new wxButton(panel, Load_WIF_Button, "Use WIF",
-                 wxPoint(670, 190), wxSize(120, 35));
+    wxBoxSizer* signSizer = new wxBoxSizer(wxVERTICAL);
+    wxStaticText* signTitle = new wxStaticText(signPanel, wxID_ANY, "Sign or verify a message");
+    wxFont signTitleFont = signTitle->GetFont();
+    signTitleFont.SetPointSize(signTitleFont.GetPointSize() + 3);
+    signTitleFont.SetWeight(wxFONTWEIGHT_BOLD);
+    signTitle->SetFont(signTitleFont);
+    signSizer->Add(signTitle, 0, wxLEFT | wxRIGHT | wxTOP, 18);
+    signSizer->Add(new wxStaticText(signPanel, wxID_ANY,
+        "Sign a message with the loaded WIF key, or verify an existing signature."),
+        0, wxLEFT | wxRIGHT | wxBOTTOM, 18);
 
-    new wxStaticText(panel, wxID_ANY, "Brain Wallet", wxPoint(10, 300), wxSize(150, 35));
-    brainTextCtl =
-        new wxTextCtrl(panel, Brain_Wallet_Text, "", wxPoint(160, 300), wxSize(500, 35));
-    brainTextCtl->SetFocus();
-    checkValueButton = new wxButton(panel, Check_Value_Button, "Check Value",
-                                    wxPoint(10, 355), wxSize(180, 40));
+    wxStaticBoxSizer* messageBox = new wxStaticBoxSizer(wxVERTICAL, signPanel, "Message");
+    signMessageCtl = new wxTextCtrl(signPanel, wxID_ANY, "", wxDefaultPosition,
+                                    wxSize(-1, 110), wxTE_MULTILINE);
+    messageBox->Add(signMessageCtl, 1, wxEXPAND | wxALL, 12);
+    wxButton* signButton = new wxButton(signPanel, Sign_Message_Button, "Sign message");
+    signButton->SetBitmapLabel(wxArtProvider::GetBitmap(wxART_EDIT, wxART_BUTTON, wxSize(16, 16)));
+    messageBox->Add(signButton, 0, wxALIGN_RIGHT | wxLEFT | wxRIGHT | wxBOTTOM, 12);
+    signSizer->Add(messageBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 16);
 
-    new wxStaticText(signPanel, wxID_ANY, "Message to sign", wxPoint(10, 20), wxSize(140, 30));
-    signMessageCtl = new wxTextCtrl(signPanel, wxID_ANY, "", wxPoint(160, 15),
-                                    wxSize(500, 75), wxTE_MULTILINE);
-    wxButton* signButton = new wxButton(signPanel, Sign_Message_Button, "Sign Message",
-                                        wxPoint(670, 30), wxSize(120, 45));
-    signButton->SetBitmapLabel(
-        wxArtProvider::GetBitmap(wxART_EDIT, wxART_BUTTON, wxSize(16, 16)));
-
-    new wxStaticText(signPanel, wxID_ANY, "Address type", wxPoint(10, 115), wxSize(140, 30));
+    wxStaticBoxSizer* signatureBox = new wxStaticBoxSizer(wxVERTICAL, signPanel, "Signature");
+    wxFlexGridSizer* signGrid = new wxFlexGridSizer(3, 2, 10, 12);
+    signGrid->AddGrowableCol(1, 1);
+    signGrid->Add(new wxStaticText(signPanel, wxID_ANY, "Address type"), 0, wxALIGN_CENTER_VERTICAL);
     wxArrayString addressFormats;
     addressFormats.Add("Legacy (P2PKH)");
     addressFormats.Add("SegWit (P2SH)");
     addressFormats.Add("Bech32 (P2WPKH)");
     signAddressFormat = new wxChoice(signPanel, Sign_Address_Format,
-                                     wxPoint(160, 110), wxSize(220, 35), addressFormats);
+                                     wxDefaultPosition, wxSize(220, -1), addressFormats);
     signAddressFormat->SetSelection(0);
-    new wxStaticText(signPanel, wxID_ANY, "Signing address", wxPoint(10, 160), wxSize(140, 30));
-    signAddressCtl = new wxTextCtrl(signPanel, wxID_ANY, "", wxPoint(160, 155),
-                                    wxSize(630, 35));
-    new wxStaticText(signPanel, wxID_ANY, "Base64 signature", wxPoint(10, 205), wxSize(140, 30));
-    signatureOutputCtl = new wxTextCtrl(signPanel, wxID_ANY, "", wxPoint(160, 200),
-                                        wxSize(500, 55), wxTE_MULTILINE);
-    wxButton* verifyButton = new wxButton(signPanel, Verify_Message_Button, "Verify",
-                                          wxPoint(670, 205), wxSize(120, 45));
-    verifyButton->SetBitmapLabel(
-        wxArtProvider::GetBitmap(wxART_TICK_MARK, wxART_BUTTON, wxSize(16, 16)));
-    new wxStaticText(signPanel, wxID_ANY,
-                     "Bitcoin message signatures use a legacy P2PKH address.",
-                     wxPoint(10, 270), wxSize(600, 30));
+    signGrid->Add(signAddressFormat, 0, wxEXPAND);
+    signGrid->Add(new wxStaticText(signPanel, wxID_ANY, "Signing address"), 0, wxALIGN_CENTER_VERTICAL);
+    signAddressCtl = new wxTextCtrl(signPanel, wxID_ANY, "");
+    signGrid->Add(signAddressCtl, 1, wxEXPAND);
+    signGrid->Add(new wxStaticText(signPanel, wxID_ANY, "Base64 signature"), 0, wxALIGN_TOP);
+    signatureOutputCtl = new wxTextCtrl(signPanel, wxID_ANY, "", wxDefaultPosition,
+                                        wxSize(-1, 75), wxTE_MULTILINE);
+    signGrid->Add(signatureOutputCtl, 1, wxEXPAND);
+    signatureBox->Add(signGrid, 1, wxEXPAND | wxALL, 12);
+    wxButton* verifyButton = new wxButton(signPanel, Verify_Message_Button, "Verify signature");
+    verifyButton->SetBitmapLabel(wxArtProvider::GetBitmap(wxART_TICK_MARK, wxART_BUTTON, wxSize(16, 16)));
+    signatureBox->Add(verifyButton, 0, wxALIGN_RIGHT | wxLEFT | wxRIGHT | wxBOTTOM, 12);
+    signSizer->Add(signatureBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 16);
+    signSizer->Add(new wxStaticText(signPanel, wxID_ANY,
+        "Bitcoin message signatures use a legacy P2PKH address."),
+        0, wxLEFT | wxRIGHT | wxBOTTOM, 16);
+    signPanel->SetSizer(signSizer);
     CreateStatusBar();
     // SetStatusText("Welcome to wxWidgets!");
     // wxLogMessage("Hello world from wxWidgets!");
@@ -223,36 +267,84 @@ void Mainframe::OnCheckValue(wxCommandEvent& evt)
     }
     curl_easy_cleanup(curl);
 
-    wxString report;
     long long total = 0;
     bool anyFailed = false;
     bool hasNonZeroBalance = false;
     for (int i = 0; i < 3; ++i)
     {
-        report += labels[i] + " address:\n  " + wxString::FromUTF8(addresses[i]) + "\n  ";
         if (failed[i])
         {
-            report += "Could not retrieve balance\n";
             anyFailed = true;
         }
         else
         {
-            report += wxString::Format("%.8f BTC\n", balances[i] / 100000000.0);
             total += balances[i];
             if (balances[i] != 0)
                 hasNonZeroBalance = true;
         }
     }
-    report += wxString::Format(anyFailed ? "\nPartial total: %.8f BTC" :
-                                           "\nCombined total: %.8f BTC",
-                               total / 100000000.0);
     checkValueButton->Enable();
     SetStatusText("Address balance check complete.");
     if (hasNonZeroBalance)
         PlayAlert();
     else
         PlayDing();
-    wxMessageBox(report, "Bitcoin address balances", wxOK | (anyFailed ? wxICON_WARNING : wxICON_INFORMATION), this);
+
+    wxDialog resultDialog(this, wxID_ANY, "Bitcoin address balances",
+                          wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE);
+    wxBoxSizer* dialogSizer = new wxBoxSizer(wxVERTICAL);
+    wxStaticText* dialogTitle = new wxStaticText(&resultDialog, wxID_ANY,
+        "Balances for the three generated Bitcoin addresses");
+    wxFont dialogTitleFont = dialogTitle->GetFont();
+    dialogTitleFont.SetPointSize(dialogTitleFont.GetPointSize() + 2);
+    dialogTitleFont.SetWeight(wxFONTWEIGHT_BOLD);
+    dialogTitle->SetFont(dialogTitleFont);
+    dialogSizer->Add(dialogTitle, 0, wxLEFT | wxRIGHT | wxTOP, 16);
+    wxStaticText* subtitle = new wxStaticText(&resultDialog, wxID_ANY,
+        "Address values are shown in BTC. Click an address to select and copy it.");
+    dialogSizer->Add(subtitle, 0, wxLEFT | wxRIGHT | wxTOP, 16);
+
+    for (int i = 0; i < 3; ++i)
+    {
+        wxStaticBoxSizer* addressSizer = new wxStaticBoxSizer(wxVERTICAL, &resultDialog, labels[i]);
+        wxTextCtrl* addressCtrl = new wxTextCtrl(&resultDialog, wxID_ANY,
+            wxString::FromUTF8(addresses[i]), wxDefaultPosition, wxDefaultSize,
+            wxTE_READONLY | wxBORDER_SIMPLE);
+        addressSizer->Add(addressCtrl, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 10);
+        wxString balanceText = failed[i] ? "Balance unavailable" :
+            wxString::Format("%.8f BTC", balances[i] / 100000000.0);
+        wxStaticText* balanceLabel = new wxStaticText(&resultDialog, wxID_ANY, balanceText);
+        wxFont balanceFont = balanceLabel->GetFont();
+        balanceFont.SetPointSize(balanceFont.GetPointSize() + 1);
+        balanceFont.SetWeight(wxFONTWEIGHT_BOLD);
+        balanceLabel->SetFont(balanceFont);
+        addressSizer->Add(balanceLabel, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxTOP, 10);
+        dialogSizer->Add(addressSizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 12);
+    }
+
+    wxStaticBoxSizer* totalSizer = new wxStaticBoxSizer(wxVERTICAL, &resultDialog,
+        anyFailed ? "Partial total" : "Combined total");
+    wxStaticText* totalLabel = new wxStaticText(&resultDialog,
+        wxID_ANY, wxString::Format("%.8f BTC", total / 100000000.0));
+    wxFont totalFont = totalLabel->GetFont();
+    totalFont.SetPointSize(totalFont.GetPointSize() + 3);
+    totalFont.SetWeight(wxFONTWEIGHT_BOLD);
+    totalLabel->SetFont(totalFont);
+    totalSizer->Add(totalLabel, 0, wxALL, 10);
+    dialogSizer->Add(totalSizer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, 12);
+    if (anyFailed)
+        dialogSizer->Add(new wxStaticText(&resultDialog, wxID_ANY,
+            "Some addresses could not be checked. The total includes successful lookups only."),
+            0, wxLEFT | wxRIGHT | wxTOP, 16);
+
+    wxStdDialogButtonSizer* buttons = new wxStdDialogButtonSizer();
+    buttons->AddButton(new wxButton(&resultDialog, wxID_OK, "Close"));
+    buttons->Realize();
+    dialogSizer->Add(buttons, 0, wxEXPAND | wxALL, 12);
+    resultDialog.SetSizerAndFit(dialogSizer);
+    resultDialog.SetMinSize(wxSize(640, -1));
+    resultDialog.CentreOnParent();
+    resultDialog.ShowModal();
 }
 
 void Mainframe::OnSignMessage(wxCommandEvent& evt)

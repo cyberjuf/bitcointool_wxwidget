@@ -28,6 +28,9 @@ enum
 
 wxBEGIN_EVENT_TABLE(Mainframe, wxFrame)
     EVT_MENU(Menu_Help_About, Mainframe::OnAbout)
+    EVT_MENU(Gen_Button, Mainframe::OnGenButtonClicked)
+    EVT_MENU(Save_Button, Mainframe::OnSaveAs)
+    EVT_MENU(Check_Value_Button, Mainframe::OnCheckValue)
     EVT_BUTTON(Gen_Button, Mainframe::OnGenButtonClicked)
     EVT_BUTTON(Save_Button, Mainframe::OnSaveAs)
     EVT_BUTTON(Load_WIF_Button, Mainframe::OnLoadWIF)
@@ -58,7 +61,13 @@ Mainframe::Mainframe(const wxString& title)
     wxMenu* helpMenu = new wxMenu;
     helpMenu->Append(Menu_Help_About, "&About\tF1", "About BTCAddress");
 
+    wxMenu* actionsMenu = new wxMenu;
+    actionsMenu->Append(Gen_Button, "Generate key\tCtrl+N", "Generate a new key and addresses");
+    actionsMenu->Append(Save_Button, "Save file\tCtrl+S", "Save the displayed key and addresses");
+    actionsMenu->Append(Check_Value_Button, "Check balance\tCtrl+B", "Check Bitcoin address balances");
+
     wxMenuBar* menuBar = new wxMenuBar(wxMB_DOCKABLE);
+    menuBar->Append(actionsMenu, "&Actions");
     menuBar->Append(helpMenu, "&Help");
     SetMenuBar(menuBar);
     wxNotebook* notebook = new wxNotebook(this, wxID_ANY);
@@ -126,9 +135,14 @@ Mainframe::Mainframe(const wxString& title)
     netchoice = new wxChoice(panel, wxID_ANY, wxDefaultPosition, wxSize(170, -1), choices);
     netchoice->Select(0);
     actions->Add(netchoice, 0, wxRIGHT, 10);
-    actions->Add(new wxButton(panel, Gen_Button, "Generate new address"), 0, wxRIGHT, 10);
-    actions->Add(new wxButton(panel, Save_Button, "Save file"), 0, wxRIGHT, 10);
-    checkValueButton = new wxButton(panel, Check_Value_Button, "Check balance");
+    wxButton* generateButton = new wxButton(panel, Gen_Button, "Generate key (Ctrl+N)");
+    generateButton->SetToolTip("Generate a new private key and addresses (Ctrl+N)");
+    actions->Add(generateButton, 0, wxRIGHT, 10);
+    wxButton* saveButton = new wxButton(panel, Save_Button, "Save file (Ctrl+S)");
+    saveButton->SetToolTip("Save the displayed key and addresses (Ctrl+S)");
+    actions->Add(saveButton, 0, wxRIGHT, 10);
+    checkValueButton = new wxButton(panel, Check_Value_Button, "Check balance (Ctrl+B)");
+    checkValueButton->SetToolTip("Check Bitcoin address balances (Ctrl+B)");
     actions->Add(checkValueButton, 0);
     mainSizer->Add(actions, 0, wxLEFT | wxRIGHT | wxBOTTOM, 16);
     panel->SetSizer(mainSizer);

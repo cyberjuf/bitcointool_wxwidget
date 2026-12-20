@@ -6,6 +6,7 @@
 #include <wx/filename.h>
 #include <wx/stdpaths.h>
 #include <wx/statbmp.h>
+#include <wx/statline.h>
 #include <wx/wfstream.h>
 #include <wx/wx.h>
 #include <cstdio>
@@ -507,8 +508,82 @@ void Mainframe::OnLoadWIF(wxCommandEvent& evt)
 
 void Mainframe::OnAbout(wxCommandEvent& event)
 {
-    wxMessageBox("wxWidgets BTCAddress by Piyawut Piyapichart.", "About",
-                 wxOK | wxICON_INFORMATION);
+    (void)event;
+    const wxString licenseText =
+        "MIT License\n\n"
+        "Copyright 2026 Piyawut Piyapichart\n\n"
+        "Permission is hereby granted, free of charge, to any person obtaining a copy "
+        "of this software and associated documentation files (the Software), to deal "
+        "in the Software without restriction, including without limitation the rights "
+        "to use, copy, modify, merge, publish, distribute, sublicense, and/or sell "
+        "copies of the Software, and to permit persons to whom the Software is "
+        "furnished to do so, subject to the following conditions:\n\n"
+        "The above copyright notice and this permission notice shall be included in "
+        "all copies or substantial portions of the Software.\n\n"
+        "THE SOFTWARE IS PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR "
+        "IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, "
+        "FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL "
+        "THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER "
+        "LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING "
+        "FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS "
+        "IN THE SOFTWARE.";
+
+    wxDialog aboutDialog(this, wxID_ANY, "About BTC Address Tool",
+                         wxDefaultPosition, wxSize(600, 460),
+                         wxDEFAULT_DIALOG_STYLE & ~wxRESIZE_BORDER);
+    wxBoxSizer* dialogSizer = new wxBoxSizer(wxVERTICAL);
+    wxNotebook* tabs = new wxNotebook(&aboutDialog, wxID_ANY);
+    wxPanel* aboutPage = new wxPanel(tabs);
+    wxPanel* licensePage = new wxPanel(tabs);
+
+    wxBoxSizer* aboutSizer = new wxBoxSizer(wxVERTICAL);
+    wxBoxSizer* identitySizer = new wxBoxSizer(wxHORIZONTAL);
+    wxIcon appIcon = wxICON(bitcoin);
+    wxImage logoImage = wxBitmap(appIcon).ConvertToImage();
+    if (logoImage.IsOk())
+    {
+        logoImage.Rescale(56, 56, wxIMAGE_QUALITY_HIGH);
+        identitySizer->Add(new wxStaticBitmap(aboutPage, wxID_ANY, wxBitmap(logoImage)),
+                           0, wxRIGHT | wxALIGN_TOP, 16);
+    }
+    wxBoxSizer* nameSizer = new wxBoxSizer(wxVERTICAL);
+    wxStaticText* appName = new wxStaticText(aboutPage, wxID_ANY, "BTC Address Tool");
+    wxFont appNameFont = appName->GetFont();
+    appNameFont.SetPointSize(appNameFont.GetPointSize() + 4);
+    appNameFont.SetWeight(wxFONTWEIGHT_BOLD);
+    appName->SetFont(appNameFont);
+    nameSizer->Add(appName, 0, wxBOTTOM, 4);
+    nameSizer->Add(new wxStaticText(aboutPage, wxID_ANY, "Version 1.0"), 0);
+    nameSizer->Add(new wxStaticText(aboutPage, wxID_ANY,
+        "Copyright 2026 Piyawut Piyapichart"), 0, wxTOP, 4);
+    identitySizer->Add(nameSizer, 1, wxEXPAND);
+    aboutSizer->Add(identitySizer, 0, wxEXPAND | wxALL, 20);
+    wxStaticLine* divider = new wxStaticLine(aboutPage);
+    aboutSizer->Add(divider, 0, wxEXPAND | wxLEFT | wxRIGHT, 20);
+    wxStaticText* description = new wxStaticText(aboutPage, wxID_ANY,
+        "Generate Legacy, SegWit, and Bech32 addresses, import WIF keys, "
+        "check Bitcoin mainnet balances, and sign or verify messages.");
+    description->Wrap(520);
+    aboutSizer->Add(description, 0, wxEXPAND | wxALL, 20);
+    aboutPage->SetSizer(aboutSizer);
+
+    wxBoxSizer* licenseSizer = new wxBoxSizer(wxVERTICAL);
+    wxTextCtrl* licenseControl = new wxTextCtrl(licensePage, wxID_ANY, licenseText,
+        wxDefaultPosition, wxDefaultSize,
+        wxTE_MULTILINE | wxTE_READONLY | wxTE_WORDWRAP);
+    licenseSizer->Add(licenseControl, 1, wxEXPAND | wxALL, 12);
+    licensePage->SetSizer(licenseSizer);
+    tabs->AddPage(aboutPage, "About", true);
+    tabs->AddPage(licensePage, "MIT License", false);
+    dialogSizer->Add(tabs, 1, wxEXPAND | wxALL, 12);
+    wxStdDialogButtonSizer* buttons = new wxStdDialogButtonSizer();
+    buttons->AddButton(new wxButton(&aboutDialog, wxID_OK, "Close"));
+    buttons->Realize();
+    dialogSizer->Add(buttons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 12);
+    aboutDialog.SetSizer(dialogSizer);
+    aboutDialog.SetSizeHints(600, 460, 600, 460);
+    aboutDialog.CentreOnParent();
+    aboutDialog.ShowModal();
 }
 
 void Mainframe::OnGenButtonClicked(wxCommandEvent& evt)

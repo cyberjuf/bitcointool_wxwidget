@@ -13,7 +13,7 @@ BTC Address Tool is a desktop application for generating Bitcoin-style keys and 
 - Choose Bitcoin mainnet, Bitcoin testnet, or Dogecoin address formats.
 - Check the balances of all three generated Bitcoin mainnet addresses with the **Check Value** button. The results include each address and its BTC balance, plus a combined total, using the mempool.space API.
 - Display a QR code for each address and private key. Private key QR codes are generated locally and remain sensitive.
-- Save the displayed addresses and private key encodings to an AES-256-CBC encrypted file. Save asks for and confirms a password.
+- Choose encrypted or unencrypted saving in the **Save File** dialog. Encrypted saves ask for and confirm a password.
 
 ## Requirements
 
@@ -53,7 +53,7 @@ cmake --install build --prefix "$HOME/.local"
 
 ## Security notes
 
-This application handles private keys directly. The **Save File** action encrypts private key material, including WIF and hexadecimal forms, using OpenSSL-compatible AES-256-CBC with PBKDF2-HMAC-SHA256 (100,000 iterations). Keep the password private; it cannot be recovered if lost. The encrypted file can be decrypted with OpenSSL:
+This application handles private keys directly. Unencrypted saves contain private key material, including WIF and hexadecimal forms, in plain text; protect them carefully. Encrypted saves use OpenSSL-compatible AES-256-CBC with PBKDF2-HMAC-SHA256 (100,000 iterations). Keep the password private; it cannot be recovered if lost. The encrypted file can be decrypted with OpenSSL:
 
 ```sh
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -md sha256 \

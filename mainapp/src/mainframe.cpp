@@ -908,47 +908,75 @@ void Mainframe::DisplayBitcoinData()
 
 void Mainframe::OnSaveAs(wxCommandEvent & WXUNUSED(event))
 {
-    wxString password;
-    {
-        wxPasswordEntryDialog passwordDialog(
-            this, "Enter a password to encrypt the saved file.", "Encrypt saved file");
-        if (passwordDialog.ShowModal() != wxID_OK)
-            return;
-        password = passwordDialog.GetValue();
-    }
-    if (password.empty())
-    {
-        wxMessageBox("The password cannot be empty.", "Save cancelled",
-                     wxOK | wxICON_WARNING, this);
+    wxDialog saveOptions(this, wxID_ANY, "Save options",
+                         wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE);
+    wxBoxSizer* optionsSizer = new wxBoxSizer(wxVERTICAL);
+    optionsSizer->Add(new wxStaticText(&saveOptions, wxID_ANY,
+        "Choose how to save the address and private key data."),
+        0, wxLEFT | wxRIGHT | wxTOP, 16);
+    wxArrayString saveModes;
+    saveModes.Add("Encrypt with password (recommended)");
+    saveModes.Add("Save without encryption");
+    wxRadioBox* saveMode = new wxRadioBox(&saveOptions, wxID_ANY, "File protection",
+        wxDefaultPosition, wxDefaultSize, saveModes, 1, wxRA_SPECIFY_ROWS);
+    saveMode->SetSelection(0);
+    optionsSizer->Add(saveMode, 0, wxEXPAND | wxALL, 16);
+    wxStdDialogButtonSizer* optionButtons = new wxStdDialogButtonSizer();
+    optionButtons->AddButton(new wxButton(&saveOptions, wxID_OK, "Continue"));
+    optionButtons->AddButton(new wxButton(&saveOptions, wxID_CANCEL));
+    optionButtons->Realize();
+    optionsSizer->Add(optionButtons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 12);
+    saveOptions.SetSizerAndFit(optionsSizer);
+    saveOptions.CentreOnParent();
+    if (saveOptions.ShowModal() != wxID_OK)
         return;
-    }
+    const bool encryptFile = saveMode->GetSelection() == 0;
+
+    wxString password;
+    if (encryptFile)
     {
-        wxPasswordEntryDialog confirmDialog(
-            this, "Enter the password again to confirm.", "Confirm encryption password");
-        if (confirmDialog.ShowModal() != wxID_OK)
-            return;
-        if (confirmDialog.GetValue() != password)
         {
-            wxMessageBox("The passwords do not match. Nothing was saved.",
-                         "Save cancelled", wxOK | wxICON_WARNING, this);
+            wxPasswordEntryDialog passwordDialog(
+                this, "Enter a password to encrypt the saved file.", "Encrypt saved file");
+            if (passwordDialog.ShowModal() != wxID_OK)
+                return;
+            password = passwordDialog.GetValue();
+        }
+        if (password.empty())
+        {
+            wxMessageBox("The password cannot be empty.", "Save cancelled",
+                         wxOK | wxICON_WARNING, this);
             return;
+        }
+        {
+            wxPasswordEntryDialog confirmDialog(
+                this, "Enter the password again to confirm.", "Confirm encryption password");
+            if (confirmDialog.ShowModal() != wxID_OK)
+                return;
+            if (confirmDialog.GetValue() != password)
+            {
+                wxMessageBox("The passwords do not match. Nothing was saved.",
+                             "Save cancelled", wxOK | wxICON_WARNING, this);
+                return;
+            }
         }
     }
 
     wxFileDialog saveFileDialog(
         this,
-        _("Save encrypted file"),
+        encryptFile ? _("Save encrypted file") : _("Save unencrypted file"),
         "",
         "",
-        "Encrypted files (*.enc)|*.enc|All files (*.*)|*.*",
+        encryptFile ? "Encrypted files (*.enc)|*.enc|All files (*.*)|*.*"
+                    : "Text files (*.txt)|*.txt|All files (*.*)|*.*",
         wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
     if (saveFileDialog.ShowModal() == wxID_CANCEL)
         return;
 
-    wxString dataaddress_str = "Lagacy address :";
+    wxString dataaddress_str = "Legacy address :";
     dataaddress_str.append(lagacyAddr->GetValue());
     dataaddress_str.append("\n");
-    dataaddress_str.append("Segwit address :");
+    dataaddress_str.append("SegWit address :");
     dataaddress_str.append(segwitAddr->GetValue());
     dataaddress_str.append("\n");
     dataaddress_str.append("Bech32 address :");
@@ -964,23 +992,36 @@ void Mainframe::OnSaveAs(wxCommandEvent & WXUNUSED(event))
     dataaddress_str.append(mybtc.getPrivateKeyHex());
     dataaddress_str.append("\n");
     const wxScopedCharBuffer plaintextUtf8 = dataaddress_str.utf8_str();
-    const wxScopedCharBuffer passwordUtf8 = password.utf8_str();
-    if (!plaintextUtf8.data() || !passwordUtf8.data())
+    if (!plaintextUtf8.data())
     {
         wxMessageBox("Could not convert the save data to UTF-8.", "Save failed",
                      wxOK | wxICON_ERROR, this);
         return;
     }
     const std::string plaintext(plaintextUtf8.data(), plaintextUtf8.length());
-    std::string passwordBytes(passwordUtf8.data(), passwordUtf8.length());
-    std::string encrypted;
-    const bool encryptionOk = EncryptForOpenSsl(plaintext, passwordBytes, encrypted);
-    OPENSSL_cleanse(&passwordBytes[0], passwordBytes.size());
-    if (!encryptionOk)
+    std::string outputData;
+    if (encryptFile)
     {
-        wxMessageBox("Could not encrypt the save data.", "Save failed",
-                     wxOK | wxICON_ERROR, this);
-        return;
+        const wxScopedCharBuffer passwordUtf8 = password.utf8_str();
+        if (!passwordUtf8.data())
+        {
+            wxMessageBox("Could not convert the password to UTF-8.", "Save failed",
+                         wxOK | wxICON_ERROR, this);
+            return;
+        }
+        std::string passwordBytes(passwordUtf8.data(), passwordUtf8.length());
+        const bool encryptionOk = EncryptForOpenSsl(plaintext, passwordBytes, outputData);
+        OPENSSL_cleanse(&passwordBytes[0], passwordBytes.size());
+        if (!encryptionOk)
+        {
+            wxMessageBox("Could not encrypt the save data.", "Save failed",
+                         wxOK | wxICON_ERROR, this);
+            return;
+        }
+    }
+    else
+    {
+        outputData = plaintext;
     }
 
     wxFileOutputStream outputStream(saveFileDialog.GetPath());
@@ -990,12 +1031,12 @@ void Mainframe::OnSaveAs(wxCommandEvent & WXUNUSED(event))
                      wxOK | wxICON_ERROR, this);
         return;
     }
-    outputStream.Write(encrypted.data(), encrypted.size());
-    if (!outputStream.IsOk() || outputStream.LastWrite() != encrypted.size())
+    outputStream.Write(outputData.data(), outputData.size());
+    if (!outputStream.IsOk() || outputStream.LastWrite() != outputData.size())
     {
-        wxMessageBox("Could not write the encrypted file completely.", "Save failed",
+        wxMessageBox("Could not write the file completely.", "Save failed",
                      wxOK | wxICON_ERROR, this);
         return;
     }
-    SetStatusText("Encrypted file saved.");
+    SetStatusText(encryptFile ? "Encrypted file saved." : "Unencrypted file saved.");
 }

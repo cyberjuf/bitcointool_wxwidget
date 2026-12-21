@@ -26,6 +26,7 @@ private:
   void OnAddressFormat(wxCommandEvent &evt);
   void OnLoadWIF(wxCommandEvent &evt);
   void OnCheckValue(wxCommandEvent &evt);
+  void OnShowQrCode(wxCommandEvent &evt);
   void DisplayBitcoinData();
   void OnSaveAs(wxCommandEvent &WXUNUSED(event));
 };

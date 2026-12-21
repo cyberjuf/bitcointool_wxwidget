@@ -17,6 +17,11 @@ find_library(SECP256K1_LIBRARY NAMES secp256k1)
 if(NOT SECP256K1_INCLUDE_DIR OR NOT SECP256K1_LIBRARY)
     message(FATAL_ERROR "libsecp256k1 headers and library are required for Bitcoin message signing")
 endif()
+find_path(QRENCODE_INCLUDE_DIR NAMES qrencode.h)
+find_library(QRENCODE_LIBRARY NAMES qrencode)
+if(NOT QRENCODE_INCLUDE_DIR OR NOT QRENCODE_LIBRARY)
+    message(FATAL_ERROR "libqrencode headers and library are required to generate QR codes")
+endif()
 
 add_library(ecdsaobj STATIC
     libecdsaobj/src/applog.cpp
@@ -43,9 +48,11 @@ add_executable(wxbtctools.run
 )
 target_include_directories(wxbtctools.run PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/mainapp/include
+    ${QRENCODE_INCLUDE_DIR}
 )
 target_link_libraries(wxbtctools.run PRIVATE
     ecdsaobj
     ${wxWidgets_LIBRARIES}
     CURL::libcurl
+    ${QRENCODE_LIBRARY}
 )

@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <regex>
 #include <curl/curl.h>
+#include <qrencode.h>
 // #include "maindef.h"
 enum
 {
@@ -23,7 +24,12 @@ enum
     Verify_Message_Button,
     Sign_Address_Format,
     Brain_Wallet_Text,
-    Check_Value_Button
+    Check_Value_Button,
+    Qr_Legacy_Button = wxID_HIGHEST + 30,
+    Qr_Segwit_Button,
+    Qr_Bech32_Button,
+    Qr_Base58_Button,
+    Qr_WIF_Button
 };
 
 wxBEGIN_EVENT_TABLE(Mainframe, wxFrame)
@@ -39,6 +45,11 @@ wxBEGIN_EVENT_TABLE(Mainframe, wxFrame)
     EVT_CHOICE(Sign_Address_Format, Mainframe::OnAddressFormat)
     EVT_TEXT(Brain_Wallet_Text, Mainframe::OnTextEdit)
     EVT_BUTTON(Check_Value_Button, Mainframe::OnCheckValue)
+    EVT_BUTTON(Qr_Legacy_Button, Mainframe::OnShowQrCode)
+    EVT_BUTTON(Qr_Segwit_Button, Mainframe::OnShowQrCode)
+    EVT_BUTTON(Qr_Bech32_Button, Mainframe::OnShowQrCode)
+    EVT_BUTTON(Qr_Base58_Button, Mainframe::OnShowQrCode)
+    EVT_BUTTON(Qr_WIF_Button, Mainframe::OnShowQrCode)
 wxEND_EVENT_TABLE()
 
 static void PlayBalanceSound(const wxString& filename)
@@ -93,31 +104,37 @@ Mainframe::Mainframe(const wxString& title)
         0, wxLEFT | wxRIGHT | wxBOTTOM, 18);
 
     wxStaticBoxSizer* addressBox = new wxStaticBoxSizer(wxVERTICAL, panel, "Addresses");
-    wxFlexGridSizer* addressGrid = new wxFlexGridSizer(3, 2, 10, 12);
+    wxFlexGridSizer* addressGrid = new wxFlexGridSizer(3, 3, 10, 10);
     addressGrid->AddGrowableCol(1, 1);
     addressGrid->Add(new wxStaticText(panel, wxID_ANY, "Legacy (P2PKH)"), 0, wxALIGN_CENTER_VERTICAL);
     lagacyAddr = new wxTextCtrl(panel, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
     addressGrid->Add(lagacyAddr, 1, wxEXPAND);
+    addressGrid->Add(new wxButton(panel, Qr_Legacy_Button, "QR"), 0, wxALIGN_CENTER_VERTICAL);
     addressGrid->Add(new wxStaticText(panel, wxID_ANY, "SegWit (P2SH)"), 0, wxALIGN_CENTER_VERTICAL);
     segwitAddr = new wxTextCtrl(panel, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
     addressGrid->Add(segwitAddr, 1, wxEXPAND);
+    addressGrid->Add(new wxButton(panel, Qr_Segwit_Button, "QR"), 0, wxALIGN_CENTER_VERTICAL);
     addressGrid->Add(new wxStaticText(panel, wxID_ANY, "Bech32 (P2WPKH)"), 0, wxALIGN_CENTER_VERTICAL);
     bech32Addr = new wxTextCtrl(panel, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
     addressGrid->Add(bech32Addr, 1, wxEXPAND);
+    addressGrid->Add(new wxButton(panel, Qr_Bech32_Button, "QR"), 0, wxALIGN_CENTER_VERTICAL);
     addressBox->Add(addressGrid, 1, wxEXPAND | wxALL, 12);
     mainSizer->Add(addressBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 16);
 
     wxStaticBoxSizer* keyBox = new wxStaticBoxSizer(wxVERTICAL, panel, "Private key");
-    wxFlexGridSizer* keyGrid = new wxFlexGridSizer(2, 3, 10, 12);
+    wxFlexGridSizer* keyGrid = new wxFlexGridSizer(2, 4, 10, 10);
     keyGrid->AddGrowableCol(1, 1);
     keyGrid->Add(new wxStaticText(panel, wxID_ANY, "Base58"), 0, wxALIGN_CENTER_VERTICAL);
     privkeyBase58 = new wxTextCtrl(panel, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
     keyGrid->Add(privkeyBase58, 1, wxEXPAND);
+    keyGrid->Add(new wxButton(panel, Qr_Base58_Button, "QR"), 0, wxALIGN_CENTER_VERTICAL);
     keyGrid->AddSpacer(1);
     keyGrid->Add(new wxStaticText(panel, wxID_ANY, "WIF"), 0, wxALIGN_CENTER_VERTICAL);
     privkeyWIF = new wxTextCtrl(panel, wxID_ANY, "");
     keyGrid->Add(privkeyWIF, 1, wxEXPAND);
-    keyGrid->Add(new wxButton(panel, Load_WIF_Button, "Import WIF"), 0, wxEXPAND);
+    wxButton* importWifButton = new wxButton(panel, Load_WIF_Button, "Import WIF");
+    keyGrid->Add(importWifButton, 0, wxEXPAND);
+    keyGrid->Add(new wxButton(panel, Qr_WIF_Button, "QR"), 0, wxALIGN_CENTER_VERTICAL);
     keyBox->Add(keyGrid, 1, wxEXPAND | wxALL, 12);
     mainSizer->Add(keyBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 16);
 
@@ -207,6 +224,84 @@ static size_t AppendHttpBody(char* data, size_t size, size_t count, void* contex
     std::string* body = static_cast<std::string*>(context);
     body->append(data, size * count);
     return size * count;
+}
+
+void Mainframe::OnShowQrCode(wxCommandEvent& evt)
+{
+    wxString title;
+    wxString value;
+    bool isPrivateKey = false;
+    switch (evt.GetId())
+    {
+    case Qr_Legacy_Button: title = "Legacy address"; value = lagacyAddr->GetValue(); break;
+    case Qr_Segwit_Button: title = "SegWit address"; value = segwitAddr->GetValue(); break;
+    case Qr_Bech32_Button: title = "Bech32 address"; value = bech32Addr->GetValue(); break;
+    case Qr_Base58_Button: title = "Base58 private key"; value = privkeyBase58->GetValue(); isPrivateKey = true; break;
+    case Qr_WIF_Button: title = "WIF private key"; value = privkeyWIF->GetValue(); isPrivateKey = true; break;
+    default: return;
+    }
+    if (value.empty())
+    {
+        wxMessageBox("There is no value to encode yet.", "QR code",
+                     wxOK | wxICON_INFORMATION, this);
+        return;
+    }
+
+    const wxScopedCharBuffer utf8 = value.utf8_str();
+    QRcode* qr = QRcode_encodeString8bit(utf8.data(), 0, QR_ECLEVEL_H);
+    if (!qr)
+    {
+        wxMessageBox("Could not create a QR code for this value.", "QR code",
+                     wxOK | wxICON_ERROR, this);
+        return;
+    }
+
+    const int imageSize = 320;
+    const int quietZone = 4;
+    const int cellSize = imageSize / (qr->width + quietZone * 2);
+    const int drawnSize = cellSize * (qr->width + quietZone * 2);
+    const int offset = (imageSize - drawnSize) / 2 + cellSize * quietZone;
+    wxBitmap qrBitmap(imageSize, imageSize, 24);
+    wxMemoryDC dc(qrBitmap);
+    dc.SetBackground(wxBrush(*wxWHITE));
+    dc.Clear();
+    dc.SetPen(*wxTRANSPARENT_PEN);
+    dc.SetBrush(wxBrush(*wxBLACK));
+    for (int y = 0; y < qr->width; ++y)
+        for (int x = 0; x < qr->width; ++x)
+            if (qr->data[y * qr->width + x] & 0x1)
+                dc.DrawRectangle(offset + x * cellSize, offset + y * cellSize,
+                                 cellSize, cellSize);
+    dc.SelectObject(wxNullBitmap);
+    QRcode_free(qr);
+
+    wxDialog qrDialog(this, wxID_ANY, title + " QR code",
+                      wxDefaultPosition, wxSize(420, 510),
+                      wxDEFAULT_DIALOG_STYLE & ~wxRESIZE_BORDER);
+    wxBoxSizer* dialogSizer = new wxBoxSizer(wxVERTICAL);
+    dialogSizer->Add(new wxStaticText(&qrDialog, wxID_ANY, title),
+                     0, wxALIGN_CENTER_HORIZONTAL | wxTOP, 14);
+    dialogSizer->Add(new wxStaticBitmap(&qrDialog, wxID_ANY, qrBitmap),
+                     0, wxALIGN_CENTER_HORIZONTAL | wxALL, 12);
+    wxTextCtrl* valueCtrl = new wxTextCtrl(&qrDialog, wxID_ANY, value,
+        wxDefaultPosition, wxDefaultSize, wxTE_READONLY | wxBORDER_SIMPLE);
+    dialogSizer->Add(valueCtrl, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 14);
+    if (isPrivateKey)
+    {
+        wxStaticText* warning = new wxStaticText(&qrDialog, wxID_ANY,
+            "This QR code contains private key data. Anyone who scans it may access the funds.");
+        warning->Wrap(380);
+        warning->SetForegroundColour(wxColour(170, 45, 35));
+        dialogSizer->Add(warning, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 14);
+    }
+    wxStdDialogButtonSizer* buttons = new wxStdDialogButtonSizer();
+    buttons->AddButton(new wxButton(&qrDialog, wxID_OK, "Close"));
+    buttons->Realize();
+    dialogSizer->Add(buttons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 12);
+    qrDialog.SetSizer(dialogSizer);
+    qrDialog.SetSizeHints(420, 510, 420, 510);
+    qrDialog.CentreOnParent();
+    qrDialog.ShowModal();
 }
 
 void Mainframe::OnCheckValue(wxCommandEvent& evt)

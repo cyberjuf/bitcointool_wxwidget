@@ -25,6 +25,7 @@ enum
     Sign_Address_Format,
     Brain_Wallet_Text,
     Check_Value_Button,
+    Network_Choice,
     Qr_Legacy_Button = wxID_HIGHEST + 30,
     Qr_Segwit_Button,
     Qr_Bech32_Button,
@@ -45,6 +46,7 @@ wxBEGIN_EVENT_TABLE(Mainframe, wxFrame)
     EVT_CHOICE(Sign_Address_Format, Mainframe::OnAddressFormat)
     EVT_TEXT(Brain_Wallet_Text, Mainframe::OnTextEdit)
     EVT_BUTTON(Check_Value_Button, Mainframe::OnCheckValue)
+    EVT_CHOICE(Network_Choice, Mainframe::OnNetworkChoice)
     EVT_BUTTON(Qr_Legacy_Button, Mainframe::OnShowQrCode)
     EVT_BUTTON(Qr_Segwit_Button, Mainframe::OnShowQrCode)
     EVT_BUTTON(Qr_Bech32_Button, Mainframe::OnShowQrCode)
@@ -195,7 +197,7 @@ Mainframe::Mainframe(const wxString& title)
     choices.Add("Bitcoin mainnet");
     choices.Add("Bitcoin testnet");
     choices.Add("Dogecoin");
-    netchoice = new wxChoice(panel, wxID_ANY, wxDefaultPosition, wxSize(170, -1), choices);
+    netchoice = new wxChoice(panel, Network_Choice, wxDefaultPosition, wxSize(170, -1), choices);
     netchoice->Select(0);
     actions->Add(netchoice, 0, wxRIGHT, 10);
     wxButton* generateButton = new wxButton(panel, Gen_Button, "Generate key (Ctrl+N)");
@@ -206,6 +208,7 @@ Mainframe::Mainframe(const wxString& title)
     actions->Add(saveButton, 0, wxRIGHT, 10);
     checkValueButton = new wxButton(panel, Check_Value_Button, "Check balance (Ctrl+B)");
     checkValueButton->SetToolTip("Check Bitcoin address balances (Ctrl+B)");
+    checkValueButton->Enable(netchoice->GetSelection() == 0);
     actions->Add(checkValueButton, 0);
     mainSizer->Add(actions, 0, wxLEFT | wxRIGHT | wxBOTTOM, 16);
     panel->SetSizer(mainSizer);
@@ -270,6 +273,12 @@ static size_t AppendHttpBody(char* data, size_t size, size_t count, void* contex
     std::string* body = static_cast<std::string*>(context);
     body->append(data, size * count);
     return size * count;
+}
+
+void Mainframe::OnNetworkChoice(wxCommandEvent& evt)
+{
+    (void)evt;
+    checkValueButton->Enable(netchoice->GetSelection() == 0);
 }
 
 void Mainframe::OnShowQrCode(wxCommandEvent& evt)
@@ -773,6 +782,8 @@ void Mainframe::DisplayBitcoinData()
         mybtc.network = CNETWORK::doge;
         break;
     }
+    if (checkValueButton)
+        checkValueButton->Enable(mybtc.network == CNETWORK::mainnet);
 
     lagacyAddr->Remove(0, -1);
     segwitAddr->Remove(0, -1);

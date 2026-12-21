@@ -2,6 +2,7 @@
 #include "../bitcoin_app_icon.xpm"
 #include "mainframe.h"
 #include <wx/filedlg.h>
+#include <wx/textdlg.h>
 #include <wx/artprov.h>
 #include <wx/sound.h>
 #include <wx/filename.h>
@@ -14,6 +15,11 @@
 #include <regex>
 #include <curl/curl.h>
 #include <qrencode.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/crypto.h>
+#include <vector>
+#include <cstring>
 // #include "maindef.h"
 enum
 {
@@ -106,6 +112,59 @@ static wxBitmap MakeKeyButtonBitmap()
     dc.DrawLine(21, 23, 18, 26);
     dc.SelectObject(wxNullBitmap);
     return bitmap;
+}
+
+static bool EncryptForOpenSsl(const std::string& plaintext,
+                              const std::string& password,
+                              std::string& encrypted)
+{
+    unsigned char salt[8];
+    unsigned char key[32];
+    unsigned char iv[16];
+    unsigned char derived[sizeof(key) + sizeof(iv)];
+    if (RAND_bytes(salt, sizeof(salt)) != 1 ||
+        PKCS5_PBKDF2_HMAC(password.data(), static_cast<int>(password.size()),
+                          salt, sizeof(salt), 100000, EVP_sha256(),
+                          sizeof(derived), derived) != 1)
+    {
+        OPENSSL_cleanse(key, sizeof(key));
+        OPENSSL_cleanse(iv, sizeof(iv));
+        OPENSSL_cleanse(derived, sizeof(derived));
+        return false;
+    }
+    std::memcpy(key, derived, sizeof(key));
+    std::memcpy(iv, derived + sizeof(key), sizeof(iv));
+    OPENSSL_cleanse(derived, sizeof(derived));
+
+    EVP_CIPHER_CTX* context = EVP_CIPHER_CTX_new();
+    if (!context)
+    {
+        OPENSSL_cleanse(key, sizeof(key));
+        OPENSSL_cleanse(iv, sizeof(iv));
+        return false;
+    }
+    std::vector<unsigned char> ciphertext(plaintext.size() + EVP_MAX_BLOCK_LENGTH);
+    int written = 0;
+    int finalWritten = 0;
+    const bool ok = EVP_EncryptInit_ex(context, EVP_aes_256_cbc(), nullptr, key, iv) == 1 &&
+        EVP_EncryptUpdate(context, ciphertext.data(), &written,
+                          reinterpret_cast<const unsigned char*>(plaintext.data()),
+                          static_cast<int>(plaintext.size())) == 1 &&
+        EVP_EncryptFinal_ex(context, ciphertext.data() + written, &finalWritten) == 1;
+    EVP_CIPHER_CTX_free(context);
+    OPENSSL_cleanse(key, sizeof(key));
+    OPENSSL_cleanse(iv, sizeof(iv));
+    if (!ok)
+    {
+        OPENSSL_cleanse(ciphertext.data(), ciphertext.size());
+        return false;
+    }
+
+    encrypted.assign("Salted__", 8);
+    encrypted.append(reinterpret_cast<const char*>(salt), sizeof(salt));
+    encrypted.append(reinterpret_cast<const char*>(ciphertext.data()), written + finalWritten);
+    OPENSSL_cleanse(ciphertext.data(), ciphertext.size());
+    return true;
 }
 
 static wxIcon MakeBitcoinIcon(int size)
@@ -849,29 +908,43 @@ void Mainframe::DisplayBitcoinData()
 
 void Mainframe::OnSaveAs(wxCommandEvent & WXUNUSED(event))
 {
-    wxFileDialog saveFileDialog(
-        this,
-        _("Save Text file"),
-        "",
-        "",
-        "Text files (*.TXT)|*.txt",
-        wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
-    if (saveFileDialog.ShowModal() == wxID_CANCEL)
+    wxString password;
     {
-        return;
-    } // the user changed idea...
-
-    // save the current contents in the file;
-    // this can be done with e.g. wxWidgets output streams:
-    wxFileOutputStream output_stream(saveFileDialog.GetPath());
-    if (!output_stream.IsOk())
+        wxPasswordEntryDialog passwordDialog(
+            this, "Enter a password to encrypt the saved file.", "Encrypt saved file");
+        if (passwordDialog.ShowModal() != wxID_OK)
+            return;
+        password = passwordDialog.GetValue();
+    }
+    if (password.empty())
     {
-        wxLogError("Cannot save current contents in file '%s'.",
-                   saveFileDialog.GetPath());
+        wxMessageBox("The password cannot be empty.", "Save cancelled",
+                     wxOK | wxICON_WARNING, this);
         return;
     }
+    {
+        wxPasswordEntryDialog confirmDialog(
+            this, "Enter the password again to confirm.", "Confirm encryption password");
+        if (confirmDialog.ShowModal() != wxID_OK)
+            return;
+        if (confirmDialog.GetValue() != password)
+        {
+            wxMessageBox("The passwords do not match. Nothing was saved.",
+                         "Save cancelled", wxOK | wxICON_WARNING, this);
+            return;
+        }
+    }
 
-    // Save Data into file
+    wxFileDialog saveFileDialog(
+        this,
+        _("Save encrypted file"),
+        "",
+        "",
+        "Encrypted files (*.enc)|*.enc|All files (*.*)|*.*",
+        wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+    if (saveFileDialog.ShowModal() == wxID_CANCEL)
+        return;
+
     wxString dataaddress_str = "Lagacy address :";
     dataaddress_str.append(lagacyAddr->GetValue());
     dataaddress_str.append("\n");
@@ -890,6 +963,39 @@ void Mainframe::OnSaveAs(wxCommandEvent & WXUNUSED(event))
     dataaddress_str.append("Private key HEX:");
     dataaddress_str.append(mybtc.getPrivateKeyHex());
     dataaddress_str.append("\n");
-    output_stream.Write(dataaddress_str.c_str(), dataaddress_str.size());
-    return;
+    const wxScopedCharBuffer plaintextUtf8 = dataaddress_str.utf8_str();
+    const wxScopedCharBuffer passwordUtf8 = password.utf8_str();
+    if (!plaintextUtf8.data() || !passwordUtf8.data())
+    {
+        wxMessageBox("Could not convert the save data to UTF-8.", "Save failed",
+                     wxOK | wxICON_ERROR, this);
+        return;
+    }
+    const std::string plaintext(plaintextUtf8.data(), plaintextUtf8.length());
+    std::string passwordBytes(passwordUtf8.data(), passwordUtf8.length());
+    std::string encrypted;
+    const bool encryptionOk = EncryptForOpenSsl(plaintext, passwordBytes, encrypted);
+    OPENSSL_cleanse(&passwordBytes[0], passwordBytes.size());
+    if (!encryptionOk)
+    {
+        wxMessageBox("Could not encrypt the save data.", "Save failed",
+                     wxOK | wxICON_ERROR, this);
+        return;
+    }
+
+    wxFileOutputStream outputStream(saveFileDialog.GetPath());
+    if (!outputStream.IsOk())
+    {
+        wxMessageBox("Could not open the selected file for writing.", "Save failed",
+                     wxOK | wxICON_ERROR, this);
+        return;
+    }
+    outputStream.Write(encrypted.data(), encrypted.size());
+    if (!outputStream.IsOk() || outputStream.LastWrite() != encrypted.size())
+    {
+        wxMessageBox("Could not write the encrypted file completely.", "Save failed",
+                     wxOK | wxICON_ERROR, this);
+        return;
+    }
+    SetStatusText("Encrypted file saved.");
 }

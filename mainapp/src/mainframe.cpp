@@ -1,4 +1,5 @@
 #include "../bitcoin.xpm"
+#include "../bitcoin_app_icon.xpm"
 #include "mainframe.h"
 #include <wx/filedlg.h>
 #include <wx/artprov.h>
@@ -107,11 +108,27 @@ static wxBitmap MakeKeyButtonBitmap()
     return bitmap;
 }
 
+static wxIcon MakeBitcoinIcon(int size)
+{
+    wxBitmap sourceBitmap(bitcoin_app_icon_xpm);
+    wxImage image = sourceBitmap.ConvertToImage();
+    if (image.IsOk())
+        image.Rescale(size, size, wxIMAGE_QUALITY_HIGH);
+    wxIcon icon;
+    icon.CopyFromBitmap(wxBitmap(image));
+    return icon;
+}
+
 Mainframe::Mainframe(const wxString& title)
 : wxFrame(nullptr, wxID_ANY, title, wxDefaultPosition, wxDefaultSize,
           wxDEFAULT_FRAME_STYLE & ~wxRESIZE_BORDER)
 {
-    SetIcon(wxICON(bitcoin));
+    wxIconBundle appIcons;
+    const int iconSizes[] = {16, 24, 32, 48, 64, 128};
+    for (int size : iconSizes)
+        appIcons.AddIcon(MakeBitcoinIcon(size));
+    SetIcons(appIcons);
+    SetIcon(MakeBitcoinIcon(32));
 
     wxMenu* helpMenu = new wxMenu;
     helpMenu->Append(Menu_Help_About, "&About\tF1", "About BTCAddress");
@@ -728,8 +745,7 @@ void Mainframe::OnAbout(wxCommandEvent& event)
 
     wxBoxSizer* aboutSizer = new wxBoxSizer(wxVERTICAL);
     wxBoxSizer* identitySizer = new wxBoxSizer(wxHORIZONTAL);
-    wxIcon appIcon = wxICON(bitcoin);
-    wxImage logoImage = wxBitmap(appIcon).ConvertToImage();
+    wxImage logoImage = wxBitmap(bitcoin_xpm).ConvertToImage();
     if (logoImage.IsOk())
     {
         logoImage.Rescale(56, 56, wxIMAGE_QUALITY_HIGH);

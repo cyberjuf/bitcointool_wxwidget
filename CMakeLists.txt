@@ -3,6 +3,11 @@ project(btcaddress VERSION 1.0 LANGUAGES CXX)
 
 configure_file(mainapp/ding.wav ding.wav COPYONLY)
 configure_file(mainapp/alert.wav alert.wav COPYONLY)
+configure_file(
+    btcaddress.desktop.in
+    ${CMAKE_CURRENT_BINARY_DIR}/wxbtctools.run.desktop
+    COPYONLY
+)
 
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -55,4 +60,14 @@ target_link_libraries(wxbtctools.run PRIVATE
     ${wxWidgets_LIBRARIES}
     CURL::libcurl
     ${QRENCODE_LIBRARY}
+)
+
+install(TARGETS wxbtctools.run RUNTIME DESTINATION bin)
+install(FILES
+    ${CMAKE_CURRENT_BINARY_DIR}/wxbtctools.run.desktop
+    DESTINATION share/applications
+)
+install(FILES mainapp/btcaddress-icon.png
+    DESTINATION share/icons/hicolor/256x256/apps
+    RENAME wxbtctools.run.png
 )

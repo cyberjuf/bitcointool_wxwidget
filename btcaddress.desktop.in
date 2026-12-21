@@ -1,0 +1,11 @@
+#!/usr/bin/env xdg-open
+[Desktop Entry]
+Type=Application
+Name=BTC Address Tool
+Comment=Bitcoin address, balance, and message signing utility
+Exec=wxbtctools.run
+TryExec=wxbtctools.run
+Icon=wxbtctools.run
+Terminal=false
+Categories=Utility;Finance;
+StartupNotify=true

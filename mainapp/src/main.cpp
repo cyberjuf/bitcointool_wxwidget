@@ -8,6 +8,9 @@ public:
 wxIMPLEMENT_APP(MyApp);
 bool MyApp::OnInit()
 {
+  // Wayland resolves the application icon from a desktop entry whose filename
+  // matches this application ID.
+  SetClassName("wxbtctools.run");
   Mainframe *mainframe = new Mainframe("Bitcoin tools Application");
   mainframe->SetClientSize(800, 500);
   mainframe->Center();

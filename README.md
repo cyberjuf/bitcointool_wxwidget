@@ -38,6 +38,13 @@ cmake --build build
 
 The executable is created at `build/wxbtctools.run`.
 
+On Linux Wayland desktops, install the application entry and icon so the window
+manager can match the app ID to the Bitcoin logo:
+
+```sh
+cmake --install build --prefix "$HOME/.local"
+```
+
 ## Run
 
 ```sh

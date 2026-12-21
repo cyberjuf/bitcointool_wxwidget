@@ -90,6 +90,23 @@ static wxBitmap MakeQrButtonBitmap()
     return bitmap;
 }
 
+static wxBitmap MakeKeyButtonBitmap()
+{
+    wxBitmap bitmap(28, 28, 24);
+    wxMemoryDC dc(bitmap);
+    dc.SetBackground(wxBrush(wxSystemSettings::GetColour(wxSYS_COLOUR_BTNFACE)));
+    dc.Clear();
+    dc.SetPen(wxPen(wxColour(55, 75, 110), 3));
+    dc.SetBrush(*wxTRANSPARENT_BRUSH);
+    dc.DrawCircle(8, 10, 6);
+    dc.SetPen(wxPen(wxColour(55, 75, 110), 4));
+    dc.DrawLine(12, 14, 23, 25);
+    dc.DrawLine(18, 20, 15, 23);
+    dc.DrawLine(21, 23, 18, 26);
+    dc.SelectObject(wxNullBitmap);
+    return bitmap;
+}
+
 Mainframe::Mainframe(const wxString& title)
 : wxFrame(nullptr, wxID_ANY, title, wxDefaultPosition, wxDefaultSize,
           wxDEFAULT_FRAME_STYLE & ~wxRESIZE_BORDER)
@@ -200,9 +217,6 @@ Mainframe::Mainframe(const wxString& title)
     netchoice = new wxChoice(panel, Network_Choice, wxDefaultPosition, wxSize(170, -1), choices);
     netchoice->Select(0);
     actions->Add(netchoice, 0, wxRIGHT, 10);
-    wxButton* generateButton = new wxButton(panel, Gen_Button, "Generate key (Ctrl+N)");
-    generateButton->SetToolTip("Generate a new private key and addresses (Ctrl+N)");
-    actions->Add(generateButton, 0, wxRIGHT, 10);
     wxButton* saveButton = new wxButton(panel, Save_Button, "Save file (Ctrl+S)");
     saveButton->SetToolTip("Save the displayed key and addresses (Ctrl+S)");
     actions->Add(saveButton, 0, wxRIGHT, 10);
@@ -210,7 +224,19 @@ Mainframe::Mainframe(const wxString& title)
     checkValueButton->SetToolTip("Check Bitcoin address balances (Ctrl+B)");
     checkValueButton->Enable(netchoice->GetSelection() == 0);
     actions->Add(checkValueButton, 0);
-    mainSizer->Add(actions, 0, wxLEFT | wxRIGHT | wxBOTTOM, 16);
+    actions->AddStretchSpacer(1);
+
+    wxButton* generateButton = new wxButton(panel, Gen_Button, "Generate key");
+    generateButton->SetBitmapLabel(MakeKeyButtonBitmap());
+    generateButton->SetBitmapMargins(8, 6);
+    generateButton->SetMinSize(wxSize(205, 48));
+    wxFont generateFont = generateButton->GetFont();
+    generateFont.SetPointSize(generateFont.GetPointSize() + 1);
+    generateFont.SetWeight(wxFONTWEIGHT_BOLD);
+    generateButton->SetFont(generateFont);
+    generateButton->SetToolTip("Generate a new private key and addresses (Ctrl+N)");
+    actions->Add(generateButton, 0);
+    mainSizer->Add(actions, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 16);
     panel->SetSizer(mainSizer);
 
     wxBoxSizer* signSizer = new wxBoxSizer(wxVERTICAL);

@@ -63,6 +63,31 @@ static void PlayBalanceSound(const wxString& filename)
 static void PlayDing() { PlayBalanceSound("ding.wav"); }
 static void PlayAlert() { PlayBalanceSound("alert.wav"); }
 
+static wxBitmap MakeQrButtonBitmap()
+{
+    wxBitmap bitmap(24, 24, 24);
+    wxMemoryDC dc(bitmap);
+    dc.SetBackground(wxBrush(*wxWHITE));
+    dc.Clear();
+    dc.SetPen(*wxTRANSPARENT_PEN);
+    dc.SetBrush(wxBrush(*wxBLACK));
+    const int origins[3][2] = {{1, 1}, {15, 1}, {1, 15}};
+    for (const auto& origin : origins)
+    {
+        dc.DrawRectangle(origin[0], origin[1], 8, 8);
+        dc.SetBrush(wxBrush(*wxWHITE));
+        dc.DrawRectangle(origin[0] + 2, origin[1] + 2, 4, 4);
+        dc.SetBrush(wxBrush(*wxBLACK));
+        dc.DrawRectangle(origin[0] + 3, origin[1] + 3, 2, 2);
+    }
+    const int modules[][2] = {{11, 10}, {14, 11}, {10, 14}, {12, 16},
+                              {16, 13}, {18, 16}, {11, 19}, {15, 20}, {20, 20}};
+    for (const auto& module : modules)
+        dc.DrawRectangle(module[0], module[1], 2, 2);
+    dc.SelectObject(wxNullBitmap);
+    return bitmap;
+}
+
 Mainframe::Mainframe(const wxString& title)
 : wxFrame(nullptr, wxID_ANY, title, wxDefaultPosition, wxDefaultSize,
           wxDEFAULT_FRAME_STYLE & ~wxRESIZE_BORDER)
@@ -109,15 +134,28 @@ Mainframe::Mainframe(const wxString& title)
     addressGrid->Add(new wxStaticText(panel, wxID_ANY, "Legacy (P2PKH)"), 0, wxALIGN_CENTER_VERTICAL);
     lagacyAddr = new wxTextCtrl(panel, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
     addressGrid->Add(lagacyAddr, 1, wxEXPAND);
-    addressGrid->Add(new wxButton(panel, Qr_Legacy_Button, "QR"), 0, wxALIGN_CENTER_VERTICAL);
+    const wxBitmap qrButtonIcon = MakeQrButtonBitmap();
+    wxButton* legacyQrButton = new wxButton(panel, Qr_Legacy_Button, "");
+    legacyQrButton->SetBitmapLabel(qrButtonIcon);
+    legacyQrButton->SetMinSize(wxSize(42, -1));
+    legacyQrButton->SetToolTip("Show Legacy address QR code");
+    addressGrid->Add(legacyQrButton, 0, wxALIGN_CENTER_VERTICAL);
     addressGrid->Add(new wxStaticText(panel, wxID_ANY, "SegWit (P2SH)"), 0, wxALIGN_CENTER_VERTICAL);
     segwitAddr = new wxTextCtrl(panel, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
     addressGrid->Add(segwitAddr, 1, wxEXPAND);
-    addressGrid->Add(new wxButton(panel, Qr_Segwit_Button, "QR"), 0, wxALIGN_CENTER_VERTICAL);
+    wxButton* segwitQrButton = new wxButton(panel, Qr_Segwit_Button, "");
+    segwitQrButton->SetBitmapLabel(qrButtonIcon);
+    segwitQrButton->SetMinSize(wxSize(42, -1));
+    segwitQrButton->SetToolTip("Show SegWit address QR code");
+    addressGrid->Add(segwitQrButton, 0, wxALIGN_CENTER_VERTICAL);
     addressGrid->Add(new wxStaticText(panel, wxID_ANY, "Bech32 (P2WPKH)"), 0, wxALIGN_CENTER_VERTICAL);
     bech32Addr = new wxTextCtrl(panel, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
     addressGrid->Add(bech32Addr, 1, wxEXPAND);
-    addressGrid->Add(new wxButton(panel, Qr_Bech32_Button, "QR"), 0, wxALIGN_CENTER_VERTICAL);
+    wxButton* bech32QrButton = new wxButton(panel, Qr_Bech32_Button, "");
+    bech32QrButton->SetBitmapLabel(qrButtonIcon);
+    bech32QrButton->SetMinSize(wxSize(42, -1));
+    bech32QrButton->SetToolTip("Show Bech32 address QR code");
+    addressGrid->Add(bech32QrButton, 0, wxALIGN_CENTER_VERTICAL);
     addressBox->Add(addressGrid, 1, wxEXPAND | wxALL, 12);
     mainSizer->Add(addressBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 16);
 
@@ -127,14 +165,22 @@ Mainframe::Mainframe(const wxString& title)
     keyGrid->Add(new wxStaticText(panel, wxID_ANY, "Base58"), 0, wxALIGN_CENTER_VERTICAL);
     privkeyBase58 = new wxTextCtrl(panel, wxID_ANY, "", wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
     keyGrid->Add(privkeyBase58, 1, wxEXPAND);
-    keyGrid->Add(new wxButton(panel, Qr_Base58_Button, "QR"), 0, wxALIGN_CENTER_VERTICAL);
+    wxButton* base58QrButton = new wxButton(panel, Qr_Base58_Button, "");
+    base58QrButton->SetBitmapLabel(qrButtonIcon);
+    base58QrButton->SetMinSize(wxSize(42, -1));
+    base58QrButton->SetToolTip("Show Base58 private key QR code");
+    keyGrid->Add(base58QrButton, 0, wxALIGN_CENTER_VERTICAL);
     keyGrid->AddSpacer(1);
     keyGrid->Add(new wxStaticText(panel, wxID_ANY, "WIF"), 0, wxALIGN_CENTER_VERTICAL);
     privkeyWIF = new wxTextCtrl(panel, wxID_ANY, "");
     keyGrid->Add(privkeyWIF, 1, wxEXPAND);
     wxButton* importWifButton = new wxButton(panel, Load_WIF_Button, "Import WIF");
     keyGrid->Add(importWifButton, 0, wxEXPAND);
-    keyGrid->Add(new wxButton(panel, Qr_WIF_Button, "QR"), 0, wxALIGN_CENTER_VERTICAL);
+    wxButton* wifQrButton = new wxButton(panel, Qr_WIF_Button, "");
+    wifQrButton->SetBitmapLabel(qrButtonIcon);
+    wifQrButton->SetMinSize(wxSize(42, -1));
+    wifQrButton->SetToolTip("Show WIF private key QR code");
+    keyGrid->Add(wifQrButton, 0, wxALIGN_CENTER_VERTICAL);
     keyBox->Add(keyGrid, 1, wxEXPAND | wxALL, 12);
     mainSizer->Add(keyBox, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, 16);
 

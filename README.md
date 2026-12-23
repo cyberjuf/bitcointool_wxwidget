@@ -14,13 +14,14 @@ BTC Address Tool is a desktop application for generating Bitcoin-style keys and 
 - Check the balances of all three generated Bitcoin mainnet addresses with the **Check Value** button. The results include each address and its BTC balance, plus a combined total, using the mempool.space API.
 - Display a QR code for each address and private key. Private key QR codes are generated locally and remain sensitive.
 - Choose encrypted or unencrypted saving in the **Save File** dialog. Encrypted saves ask for and confirm a password.
+- Launching the app again brings the existing window forward instead of opening a duplicate.
 
 ## Requirements
 
 You need a C++14 compiler, CMake 3.10 or newer, and these development libraries:
 
 - OpenSSL
-- wxWidgets (the `base` and `core` components)
+- wxWidgets (the `base`, `core`, and `net` components)
 - libsecp256k1 (including its headers; used for message signing)
 - libcurl (used to retrieve balances from mempool.space)
 - libqrencode (used to generate QR codes locally)

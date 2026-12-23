@@ -14,7 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(OpenSSL REQUIRED)
-find_package(wxWidgets REQUIRED COMPONENTS core base)
+find_package(wxWidgets REQUIRED COMPONENTS core base net)
 find_package(CURL REQUIRED)
 include(${wxWidgets_USE_FILE})
 find_path(SECP256K1_INCLUDE_DIR NAMES secp256k1.h)
